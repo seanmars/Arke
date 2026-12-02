@@ -2473,7 +2473,8 @@ impl Sidebar {
         // placeholder text. "Add to favorites" makes it appear.
         let heading = !list_hidden
             && (!favorites.is_empty() || !pinned.is_empty() || recycle_pinned || tile_dragged);
-        // Collapsed to its heading: the tiles, the list and the Shelf under it are not drawn.
+        // Collapsed to its heading: the tiles and the list are not drawn. The Shelf under them
+        // stays: it opens and closes from its own row.
         let folded = heading && collapsed;
         // The current folder is a favorite on show: its own row or tile is the selected one (#424).
         let at_favorite = !list_hidden
@@ -2638,8 +2639,8 @@ impl Sidebar {
                     .into_any_element(),
             );
         }
-        // Collapsed to its heading: the tiles, the list and the Shelf under it go. The block
-        // stays, under the heading, for a tile taken before it folded.
+        // Collapsed to its heading: the tiles and the list go. The block stays, under the heading,
+        // for a tile taken before it folded.
         if folded {
             // No grid to keep still or snap to; drawn again, it starts afresh.
             self.tile_rows.set(0);
@@ -5624,23 +5625,25 @@ impl Sidebar {
         // The current folder's highlight travels to its row (or tile) when it changes (#605).
         self.places_glide.target(current.as_ref());
         let (mut items, favorites_start) = self.render_pins(current.as_deref(), cx);
-        // The Shelf's rows, under the favorites unless they are folded (#648) or it is hidden
-        // (#323).
+        // What the expanded Favorites heading owns drops in under it. The Shelf doesn't: it opens
+        // and closes from its own row.
         if let Some(start) = favorites_start {
-            if !SettingsStore::global(cx)
-                .read(cx)
-                .settings
-                .is_hidden(SidebarSection::Shelf)
-            {
-                let shelf_rows = self.render_shelf(cx);
-                items.extend(
-                    shelf_rows
-                        .into_iter()
-                        .enumerate()
-                        .map(|(ix, row)| self.favorite_drag.rows.item(PlaceRow::Shelf(ix), row)),
-                );
-            }
             self.drop_in(SidebarSection::Favorites, &mut items, start);
+        }
+        // The Shelf's rows, under the favorites even while they are folded (#648), unless it is
+        // hidden (#323).
+        if !SettingsStore::global(cx)
+            .read(cx)
+            .settings
+            .is_hidden(SidebarSection::Shelf)
+        {
+            let shelf_rows = self.render_shelf(cx);
+            items.extend(
+                shelf_rows
+                    .into_iter()
+                    .enumerate()
+                    .map(|(ix, row)| self.favorite_drag.rows.item(PlaceRow::Shelf(ix), row)),
+            );
         }
         let pins_end = items.len();
         // After the favorites are drawn: whether the current folder is one of them is known.

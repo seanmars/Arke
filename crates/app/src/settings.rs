@@ -47,8 +47,8 @@ pub(crate) enum PinSlot {
     List(usize),
 }
 
-/// A sidebar section. Favorites, This PC and Network collapse to their heading; Home (its row)
-/// never collapses, nor do the tabs. Home, Favorites, the Shelf, This PC and Network can be hidden
+/// A sidebar section. Favorites, This PC, WSL and Network collapse to their heading; Home (its row)
+/// never collapses, nor do the tabs. Home, Favorites, the Shelf, This PC, WSL and Network can be hidden
 /// (#323); the tiles belong to Favorites. The Shelf hides but doesn't collapse here: its own row
 /// opens and closes its items.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -60,6 +60,8 @@ pub(crate) enum SidebarSection {
     Network,
     /// Added in 0.11; 0.10 skips the name (`known_sections`) and shows the Shelf.
     Shelf,
+    /// The WSL distros, listed under This PC before 0.12; earlier versions skip the name.
+    Wsl,
 }
 
 /// Reads the collapsed sections, skipping names this version doesn't know (a section added later):

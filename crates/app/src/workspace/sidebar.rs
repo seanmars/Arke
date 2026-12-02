@@ -3,9 +3,9 @@
 //! Tree children are listed on a background thread (`Fs::read_dir`); the UI thread only renders results.
 //! The tree under This PC follows the active pane's folder (#241): the folders down to it expand
 //! by themselves and close again once it moves elsewhere.
-//! Favorites, This PC, Network and Tabs each collapse to their heading (remembered); Home doesn't.
-//! Home, Favorites, the Shelf, This PC and Network can be hidden from their heading's menu (Home's
-//! and the Shelf's from their rows') and
+//! Favorites, This PC, WSL, Network and Tabs each collapse to their heading (remembered); Home
+//! doesn't. Home, Favorites, the Shelf, This PC, WSL and Network can be hidden from their heading's
+//! menu (Home's and the Shelf's from their rows') and
 //! shown again from the menu of the sidebar's empty space (#323). The tiles belong to Favorites,
 //! under its heading (#648): hiding Home leaves them, hiding or collapsing Favorites takes them
 //! too (#463). Tiles drag like

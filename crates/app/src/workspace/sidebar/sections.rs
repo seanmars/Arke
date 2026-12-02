@@ -123,7 +123,7 @@ impl Sidebar {
             .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
                 this.toggle_section(section, cx);
             }))
-            // Home, Favorites, This PC and Network can be hidden (#323, #387); the menu also
+            // Home, Favorites, This PC, WSL and Network can be hidden (#323, #387); the menu also
             // brings them back (#465), as a right click elsewhere on the sidebar does.
             .when(HIDEABLE.contains(&section), |d| {
                 d.on_mouse_down(
@@ -224,6 +224,7 @@ pub(super) fn section_id(section: SidebarSection) -> (&'static str, SharedString
         // Kept from when the heading only labelled the pinned list.
         SidebarSection::Favorites => ("pin-list-label", t!("sidebar.favorites")),
         SidebarSection::ThisPc => ("this-pc-header", t!("sidebar.this_pc")),
+        SidebarSection::Wsl => ("wsl-header", t!("sidebar.wsl")),
         SidebarSection::Network => ("network-header", t!("sidebar.network")),
         // The Shelf's row, not a heading; the name is what the menu of the empty space lists.
         SidebarSection::Shelf => ("shelf-row", t!("shelf.title")),
@@ -231,13 +232,14 @@ pub(super) fn section_id(section: SidebarSection) -> (&'static str, SharedString
     (id, title.into_owned().into())
 }
 
-/// The icon before a section's title: a pin for what was pinned, a drive for This PC, a globe
-/// for the network.
+/// The icon before a section's title: a pin for what was pinned, a drive for This PC, a terminal
+/// for WSL, a globe for the network.
 const fn section_icon(section: SidebarSection) -> Icon {
     match section {
         SidebarSection::Home => Icon::KfHome,
         SidebarSection::Favorites => Icon::Pin,
         SidebarSection::ThisPc => Icon::Drive,
+        SidebarSection::Wsl => Icon::Terminal,
         SidebarSection::Network => Icon::Globe,
         SidebarSection::Shelf => Icon::Shelf,
     }
@@ -245,11 +247,12 @@ const fn section_icon(section: SidebarSection) -> Icon {
 
 /// The sections that can be hidden (#323, #387), in the order the menu of the sidebar's empty
 /// space lists them.
-const HIDEABLE: [SidebarSection; 5] = [
+const HIDEABLE: [SidebarSection; 6] = [
     SidebarSection::Home,
     SidebarSection::Favorites,
     SidebarSection::Shelf,
     SidebarSection::ThisPc,
+    SidebarSection::Wsl,
     SidebarSection::Network,
 ];
 

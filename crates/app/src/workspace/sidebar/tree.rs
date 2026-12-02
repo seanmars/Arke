@@ -23,7 +23,7 @@ use crate::components::{IconButton, IconButtonSize};
 use crate::explorer::drop_policy::Role;
 use crate::explorer::{DropPlace, kind_icon};
 use crate::place_names::share_label;
-use crate::settings::{SettingsStore, SidebarSection};
+use crate::settings::{Settings, SettingsStore, SidebarSection};
 use crate::shell::{KnownFolder, Place, PlaceKind};
 use crate::theme;
 use crate::workspace::sidebar_keys::{Expand, NavRow};
@@ -162,21 +162,20 @@ impl Sidebar {
         self.tree.toggle(path, favorite)
     }
 
-    /// Opens the tree under This PC down to `here` and closes what an earlier folder opened that
-    /// this one doesn't need. `mapped` says mapped drives are listed under This PC (Network is
-    /// hidden); `off` that following is off, or This PC is collapsed or hidden. Returns the
-    /// folders on the way still to be listed, in order, or `None` when nothing changed: following
-    /// is off, `here` was followed already with as many places, or it is a favorite shown as it
-    /// is (#424).
+    /// Opens the tree under This PC or WSL down to `here` and closes what an earlier folder opened
+    /// that this one doesn't need. `roots` says which sections' trees follow; `off` that following
+    /// is off, or neither This PC nor WSL is shown and expanded. Returns the folders on the way
+    /// still to be listed, in order, or `None` when nothing changed: following is off, `here` was
+    /// followed already with as many places, or it is a favorite shown as it is (#424).
     pub(super) fn follow(
         &mut self,
         here: PathBuf,
         places: &[Place],
-        mapped: bool,
+        roots: TreeRoots,
         off: bool,
     ) -> Option<Vec<PathBuf>> {
         // Followed again when This PC's places change too: they load after the first frame.
-        let key = (here.clone(), this_pc_count(places, mapped));
+        let key = (here.clone(), roots.count(places));
         // Turned off (#299), the tree is the user's alone.
         if off || self.followed.as_ref() == Some(&key) {
             return None;
@@ -190,7 +189,7 @@ impl Sidebar {
         if let Some(cancel) = self.follow_cancel.take() {
             cancel.store(true, Ordering::Relaxed);
         }
-        let chain = follow_chain(places, &here, mapped);
+        let chain = follow_chain(places, &here, roots);
         let stale: Vec<PathBuf> = self
             .tree_auto
             .iter()
@@ -518,11 +517,44 @@ impl Sidebar {
         items: &mut Vec<AnyElement>,
         cx: &mut Context<Self>,
     ) {
-        self.here_row.set(None);
         for place in places.iter().filter(|p| in_this_pc(p.kind, mapped)) {
             self.render_device(place, current, items, cx);
         }
-        // The tree just opened to the current folder: scroll its row into view if needed.
+    }
+
+    /// WSL: a heading, then its distros, each expandable like a drive. Nothing while no distro
+    /// is installed.
+    pub(super) fn render_wsl(
+        &self,
+        places: &[Place],
+        current: Option<&Path>,
+        collapsed: bool,
+        out: &mut Vec<AnyElement>,
+        cx: &mut Context<Self>,
+    ) {
+        if !places.iter().any(|p| in_wsl(p.kind)) {
+            return;
+        }
+        if !out.is_empty() {
+            out.push(section_rule(section_id(SidebarSection::Wsl).0));
+        }
+        out.push(
+            self.section_header(SidebarSection::Wsl, collapsed, Vec::new(), cx)
+                .into_any_element(),
+        );
+        if collapsed {
+            return;
+        }
+        let start = out.len();
+        for place in places.iter().filter(|p| in_wsl(p.kind)) {
+            self.render_device(place, current, out, cx);
+        }
+        self.drop_in(SidebarSection::Wsl, out, start);
+    }
+
+    /// The tree just opened to the current folder (under This PC or WSL): scroll its row into
+    /// view if needed.
+    pub(super) fn reveal_here_row(&self) {
         if self.reveal.replace(false)
             && let Some(ix) = self.here_row.get()
         {
@@ -714,7 +746,8 @@ fn list_subfolders(
 }
 
 /// The places listed under This PC. Network drives go under Network, unless Network is hidden
-/// (`mapped`): then they stay in reach under This PC, as File Explorer lists them (#387).
+/// (`mapped`): then they stay in reach under This PC, as File Explorer lists them (#387). The WSL
+/// distros have their own section.
 const fn in_this_pc(kind: PlaceKind, mapped: bool) -> bool {
     match kind {
         PlaceKind::Drive { remote: true, .. } => mapped,
@@ -723,24 +756,56 @@ const fn in_this_pc(kind: PlaceKind, mapped: bool) -> bool {
             PlaceKind::Folder(KnownFolder::Profile)
                 | PlaceKind::Cloud
                 | PlaceKind::Drive { remote: false, .. }
-                | PlaceKind::Wsl
                 | PlaceKind::Phone
         ),
     }
 }
 
-/// How many places This PC lists.
-fn this_pc_count(places: &[Place], mapped: bool) -> usize {
-    places.iter().filter(|p| in_this_pc(p.kind, mapped)).count()
+/// The places listed under WSL: its distros.
+const fn in_wsl(kind: PlaceKind) -> bool {
+    matches!(kind, PlaceKind::Wsl)
 }
 
-/// The folders the tree opens to show `here` (#241): from the This PC root that holds it (the
-/// innermost one, so the user folder wins over its drive) down to its parent. Empty when `here`
-/// is a root itself or isn't under This PC.
-fn follow_chain(places: &[Place], here: &Path, mapped: bool) -> Vec<PathBuf> {
+/// The sections whose trees follow the current folder (#241): This PC and WSL, each while it is
+/// shown and expanded. `mapped`: Network is hidden, so its drives are listed under This PC.
+#[derive(Clone, Copy, Debug)]
+pub(super) struct TreeRoots {
+    this_pc: bool,
+    wsl: bool,
+    mapped: bool,
+}
+
+impl TreeRoots {
+    pub(super) fn of(settings: &Settings) -> Self {
+        let open = |section| !settings.is_hidden(section) && !settings.is_collapsed(section);
+        Self {
+            this_pc: open(SidebarSection::ThisPc),
+            wsl: open(SidebarSection::Wsl),
+            mapped: settings.is_hidden(SidebarSection::Network),
+        }
+    }
+
+    pub(super) const fn any(self) -> bool {
+        self.this_pc || self.wsl
+    }
+
+    const fn holds(self, kind: PlaceKind) -> bool {
+        (self.this_pc && in_this_pc(kind, self.mapped)) || (self.wsl && in_wsl(kind))
+    }
+
+    /// How many places the followed sections list.
+    fn count(self, places: &[Place]) -> usize {
+        places.iter().filter(|p| self.holds(p.kind)).count()
+    }
+}
+
+/// The folders the tree opens to show `here` (#241): from the root that holds it (the innermost
+/// one, so the user folder wins over its drive) down to its parent. Empty when `here` is a root
+/// itself or isn't under a section in `roots`.
+fn follow_chain(places: &[Place], here: &Path, roots: TreeRoots) -> Vec<PathBuf> {
     let Some(root) = places
         .iter()
-        .filter(|p| in_this_pc(p.kind, mapped) && here.starts_with(&p.path))
+        .filter(|p| roots.holds(p.kind) && here.starts_with(&p.path))
         .map(|p| p.path.as_path())
         .max_by_key(|root| root.components().count())
     else {
@@ -920,13 +985,11 @@ impl Workspace {
         };
         let places = Arc::clone(&self.active_view().read(cx).places);
         let settings = &SettingsStore::global(cx).read(cx).settings;
-        let mapped = settings.is_hidden(SidebarSection::Network);
-        let off = settings.is_collapsed(SidebarSection::ThisPc)
-            || settings.is_hidden(SidebarSection::ThisPc)
-            || !settings.sidebar_follow;
+        let roots = TreeRoots::of(settings);
+        let off = !roots.any() || !settings.sidebar_follow;
         let Some(to_list) = self
             .sidebar
-            .update(cx, |s, _| s.follow(here, &places, mapped, off))
+            .update(cx, |s, _| s.follow(here, &places, roots, off))
         else {
             return;
         };
@@ -1004,11 +1067,7 @@ impl Sidebar {
         let Some(here) = current.filter(|_| !self.fav_here.get()) else {
             return;
         };
-        let mapped = SettingsStore::global(cx)
-            .read(cx)
-            .settings
-            .is_hidden(SidebarSection::Network);
-        let count = this_pc_count(places, mapped);
+        let count = TreeRoots::of(&SettingsStore::global(cx).read(cx).settings).count(places);
         let followed = self
             .followed
             .as_ref()
@@ -1147,15 +1206,21 @@ mod tests {
                 PlaceKind::Folder(KnownFolder::Desktop),
             ),
             drive(r"Z:\", true),
+            place(r"\\wsl.localhost\Ubuntu", PlaceKind::Wsl),
         ];
         let paths = |chain: Vec<PathBuf>| -> Vec<String> {
             chain.iter().map(|p| p.display().to_string()).collect()
+        };
+        let all = TreeRoots {
+            this_pc: true,
+            wsl: true,
+            mapped: false,
         };
         assert_eq!(
             paths(follow_chain(
                 &places,
                 Path::new(r"C:\work\reports\2026"),
-                false
+                all
             )),
             [r"C:\", r"C:\work", r"C:\work\reports"]
         );
@@ -1164,23 +1229,47 @@ mod tests {
             paths(follow_chain(
                 &places,
                 Path::new(r"C:\Users\me\Desktop\a"),
-                false
+                all
             )),
             [r"C:\Users\me", r"C:\Users\me\Desktop"]
         );
         assert!(
-            follow_chain(&places, Path::new(r"C:\"), false).is_empty(),
+            follow_chain(&places, Path::new(r"C:\"), all).is_empty(),
             "a root"
         );
         assert!(
-            follow_chain(&places, Path::new(r"Z:\docs"), false).is_empty(),
+            follow_chain(&places, Path::new(r"Z:\docs"), all).is_empty(),
             "network drives are under Network"
         );
         // With Network hidden they are listed under This PC, and the tree opens to them (#387).
+        let mapped = TreeRoots {
+            mapped: true,
+            ..all
+        };
         assert_eq!(
-            paths(follow_chain(&places, Path::new(r"Z:\docs\a"), true)),
+            paths(follow_chain(&places, Path::new(r"Z:\docs\a"), mapped)),
             [r"Z:\", r"Z:\docs"]
         );
-        assert!(follow_chain(&places, Path::new(r"\nas\docs\a"), false).is_empty());
+        assert!(follow_chain(&places, Path::new(r"\nas\docs\a"), all).is_empty());
+        // A distro is under WSL: the tree opens to it there, and not while WSL is folded.
+        let wsl_folder = Path::new(r"\\wsl.localhost\Ubuntu\home\me\src");
+        assert_eq!(
+            paths(follow_chain(&places, wsl_folder, all)),
+            [
+                r"\\wsl.localhost\Ubuntu\",
+                r"\\wsl.localhost\Ubuntu\home",
+                r"\\wsl.localhost\Ubuntu\home\me"
+            ]
+        );
+        let no_wsl = TreeRoots { wsl: false, ..all };
+        assert!(follow_chain(&places, wsl_folder, no_wsl).is_empty());
+        let no_this_pc = TreeRoots {
+            this_pc: false,
+            ..all
+        };
+        assert!(
+            follow_chain(&places, Path::new(r"C:\work\a"), no_this_pc).is_empty(),
+            "This PC folded"
+        );
     }
 }

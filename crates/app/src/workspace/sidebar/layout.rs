@@ -13,6 +13,7 @@ use rust_i18n::t;
 use super::Sidebar;
 use super::sections::{section_id, section_label, section_rule};
 use super::tabs::tab_layout_button;
+use super::tree::TreeRoots;
 use crate::a11y::A11yExt as _;
 use crate::assets::Icon;
 use crate::explorer::drop_policy::Target as DropTarget;
@@ -139,6 +140,14 @@ impl Sidebar {
                 settings.is_hidden(SidebarSection::Network),
             )
         };
+        let (wsl_collapsed, wsl_hidden, roots) = {
+            let settings = &SettingsStore::global(cx).read(cx).settings;
+            (
+                settings.is_collapsed(SidebarSection::Wsl),
+                settings.is_hidden(SidebarSection::Wsl),
+                TreeRoots::of(settings),
+            )
+        };
         // Places (pins, This PC, Network) and the vertical tab list each scroll on their own. When
         // they don't both fit, the tab list gives way first, down to three tabs, so opening many
         // tabs doesn't squeeze the places; only then do the places shrink too. The tabs never
@@ -175,13 +184,13 @@ impl Sidebar {
         }
         let pins_end = items.len();
         // After the favorites are drawn: whether the current folder is one of them is known.
-        if !this_pc_collapsed && !this_pc_hidden {
+        if roots.any() {
             self.schedule_follow(current.as_ref(), &places, cx);
         }
-        if this_pc_hidden {
-            // Hidden (#323): no row of the current folder to scroll to.
-            self.here_row.set(None);
-        } else {
+        // The current folder's row to scroll to is looked for under This PC and WSL only; hidden
+        // (#323) or collapsed, they have none.
+        self.here_row.set(None);
+        if !this_pc_hidden {
             if !items.is_empty() {
                 items.push(section_rule(section_id(SidebarSection::ThisPc).0));
             }
@@ -195,6 +204,10 @@ impl Sidebar {
                 self.drop_in(SidebarSection::ThisPc, &mut items, start);
             }
         }
+        if !wsl_hidden {
+            self.render_wsl(&places, current.as_deref(), wsl_collapsed, &mut items, cx);
+        }
+        self.reveal_here_row();
         // Hidden (#387): no heading, rows or add button.
         if !network_hidden {
             self.render_network(

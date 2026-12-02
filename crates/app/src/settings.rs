@@ -118,6 +118,7 @@ mod lenient {
 
     fields!(
         tab_layout,
+        favorites_view,
         new_tab,
         last_tab,
         density,
@@ -190,6 +191,26 @@ pub(crate) enum TabLayout {
     Vertical,
     /// Tabs on top (browsers, Windows 11 Explorer).
     Horizontal,
+}
+
+/// How the sidebar draws the favorites on the tiles (the switch on the Favorites heading).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub(crate) enum FavoritesView {
+    /// A grid of tiles, the list of the other favorites under it.
+    #[default]
+    Tiles,
+    /// Rows, above the rest of the list.
+    List,
+}
+
+impl FavoritesView {
+    pub(crate) const fn toggled(self) -> Self {
+        match self {
+            Self::Tiles => Self::List,
+            Self::List => Self::Tiles,
+        }
+    }
 }
 
 /// What Ctrl+T and the New tab buttons do (#90).
@@ -668,6 +689,9 @@ pub(crate) struct Settings {
     /// Pinned folders on the tiles (at most [`FAVORITES_MAX`]). `None` means the defaults
     /// (Desktop, Downloads, Documents, Pictures, Music, Videos).
     pub(crate) favorites: Option<Vec<PathBuf>>,
+    /// How the sidebar draws the favorites on the tiles: as tiles, or as rows of the list.
+    #[serde(deserialize_with = "lenient::favorites_view")]
+    pub(crate) favorites_view: FavoritesView,
     /// Folders pinned to Quick Access in File Explorer as of the last sync into the favorites
     /// (#45). `None` until the first sync. Kept so a folder removed from the favorites here is not
     /// added back while it stays pinned in Windows.
@@ -976,6 +1000,7 @@ impl Default for Settings {
             version: SETTINGS_VERSION,
             pinned: Vec::new(),
             favorites: None,
+            favorites_view: FavoritesView::default(),
             quick_access_seen: None,
             recycle_pinned: true,
             recent: Vec::new(),
@@ -2189,6 +2214,24 @@ mod tests {
     /// Before 0.8 only This PC collapsed: a file with `this_pc_collapsed: true` keeps it collapsed,
     /// the old key isn't written back, and a section name from a later version is skipped rather
     /// than failing the file.
+    /// The Favorites heading's switch is saved: tiles by default, a list once switched, and back
+    /// to tiles for a value a later version may add.
+    #[test]
+    fn favorites_view_is_saved() {
+        let read = |json: &[u8]| parse_settings(json, Path::new("settings.json")).unwrap();
+        assert_eq!(read(b"{}").favorites_view, FavoritesView::Tiles);
+        let list = Settings {
+            favorites_view: FavoritesView::List,
+            ..Settings::default()
+        };
+        let json = serde_json::to_string(&list).unwrap();
+        assert!(json.contains(r#""favorites_view":"list""#), "{json}");
+        assert_eq!(read(json.as_bytes()).favorites_view, FavoritesView::List);
+        let later = read(br#"{"favorites_view": "carousel", "show_hidden": true}"#);
+        assert_eq!(later.favorites_view, FavoritesView::Tiles);
+        assert!(later.show_hidden, "the rest of the file too");
+    }
+
     #[test]
     fn collapsed_this_pc_carries_over_to_the_sections() {
         let read = |json: &[u8]| parse_settings(json, Path::new("settings.json")).unwrap();

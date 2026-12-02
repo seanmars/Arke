@@ -92,17 +92,19 @@ pub(super) struct Mark {
 
 impl Global for PinDrop {}
 
-/// The two areas folders can be added to.
+/// The two areas folders can be added to, and the tiles drawn as rows (`FavoritesView::List`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum PinArea {
     Tiles,
+    /// The tiles' favorites, drawn as rows above the list: tile slots, stacked like the list.
+    TileRows,
     List,
 }
 
 impl PinArea {
-    const fn slot(self, ix: usize) -> PinSlot {
+    pub(super) const fn slot(self, ix: usize) -> PinSlot {
         match self {
-            Self::Tiles => PinSlot::Tile(ix),
+            Self::Tiles | Self::TileRows => PinSlot::Tile(ix),
             Self::List => PinSlot::List(ix),
         }
     }
@@ -327,7 +329,7 @@ impl Workspace {
         let slot = e.drag(cx).edges(self, cx).and_then(|edges| {
             let (start, len, at) = match area {
                 PinArea::Tiles => (b.left(), b.size.width, pos.x),
-                PinArea::List => (b.top(), b.size.height, pos.y),
+                PinArea::TileRows | PinArea::List => (b.top(), b.size.height, pos.y),
             };
             zone(start.into(), len.into(), at.into(), ix, edges)
         });

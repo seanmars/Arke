@@ -1195,3 +1195,110 @@ fn the_dragged_places_height_is_only_an_upper_limit(cx: &mut TestAppContext) {
     assert!(near(back, dragged), "{dragged:?} -> {back:?}");
     assert_eq!(current(cx).sidebar_split, saved);
 }
+
+/// The switch on the Favorites heading draws the tiles' favorites as rows above the list and
+/// saves it; a second click brings the tiles back. Nothing moves between the tiles and the list.
+#[gpui::test]
+fn the_heading_switch_draws_the_tiles_as_rows(cx: &mut TestAppContext) {
+    use crate::settings::FavoritesView;
+    let (_ws, cx) = window(cx);
+    change(cx, |st| {
+        st.favorites = Some(vec![p("a"), p("b")]);
+        st.pinned = vec![p("c")];
+    });
+    refresh(cx);
+    assert!(drawn(cx, "tile-slot-0"));
+    assert!(!drawn(cx, "fav-row-0"));
+
+    let switch = bounds(cx, "favorites-view").center();
+    click(cx, switch);
+    assert_eq!(current(cx).favorites_view, FavoritesView::List);
+    assert!(!drawn(cx, "pin-tiles"), "no tiles");
+    let first = bounds(cx, "fav-row-0");
+    let second = bounds(cx, "fav-row-1");
+    let listed = bounds(cx, "pin-row-0");
+    assert!(
+        first.top() < second.top() && second.top() < listed.top(),
+        "the tiles' favorites first, then the list"
+    );
+    assert!(
+        !current(cx).is_collapsed(crate::settings::SidebarSection::Favorites),
+        "the click doesn't fold the heading"
+    );
+
+    let switch = bounds(cx, "favorites-view").center();
+    click(cx, switch);
+    let settings = current(cx);
+    assert_eq!(settings.favorites_view, FavoritesView::Tiles);
+    assert_eq!(settings.favorites, Some(vec![p("a"), p("b")]));
+    assert_eq!(settings.pinned, vec![p("c")]);
+    assert!(drawn(cx, "tile-slot-0"));
+    assert!(!drawn(cx, "fav-row-0"));
+}
+
+/// Drawn as rows, the tiles' favorites reorder among themselves like the list's, and an entry of
+/// the list dragged up among them joins the tiles.
+#[gpui::test]
+fn tiles_drawn_as_rows_reorder_like_the_list(cx: &mut TestAppContext) {
+    let (_ws, cx) = window(cx);
+    change(cx, |st| {
+        st.favorites = Some(vec![p("a"), p("b"), p("c")]);
+        st.pinned = vec![p("d")];
+        st.favorites_view = crate::settings::FavoritesView::List;
+    });
+    refresh(cx);
+    let rows: Vec<Bounds<Pixels>> = (0..3)
+        .map(|ix| bounds(cx, &format!("fav-row-{ix}")))
+        .collect();
+    pick_up(cx, rows[0]);
+    let last = rows[2].center() + point(px(0.), px(4.));
+    cx.simulate_mouse_move(last, Some(MouseButton::Left), Modifiers::none());
+    refresh(cx);
+    assert_eq!(current(cx).favorites, Some(vec![p("b"), p("c"), p("a")]));
+    cx.simulate_mouse_up(last, MouseButton::Left, Modifiers::none());
+    cx.run_until_parked();
+    refresh(cx);
+    cx.update(|_, cx| assert!(!cx.has_active_drag()));
+    assert_eq!(current(cx).favorites, Some(vec![p("b"), p("c"), p("a")]));
+    assert_eq!(current(cx).pinned, vec![p("d")]);
+
+    let listed = bounds(cx, "pin-row-0");
+    pick_up(cx, listed);
+    let top = bounds(cx, "fav-row-0").center() - point(px(0.), px(4.));
+    cx.simulate_mouse_move(top, Some(MouseButton::Left), Modifiers::none());
+    refresh(cx);
+    cx.simulate_mouse_up(top, MouseButton::Left, Modifiers::none());
+    cx.run_until_parked();
+    refresh(cx);
+    let settings = current(cx);
+    assert_eq!(
+        settings.favorites,
+        Some(vec![p("d"), p("b"), p("c"), p("a")])
+    );
+    assert!(settings.pinned.is_empty());
+}
+
+/// Drawn as rows, the tiles look like the list: the menu has no row moving a favorite between
+/// them.
+#[gpui::test]
+fn tiles_drawn_as_rows_have_no_move_rows_in_the_menu(cx: &mut TestAppContext) {
+    let (ws, cx) = window(cx);
+    change(cx, |st| {
+        st.favorites = Some(vec![p("a")]);
+        st.pinned = vec![p("c")];
+    });
+    refresh(cx);
+    let labels = |ws: &Entity<Workspace>, cx: &mut VisualTestContext, name: &str| {
+        ws.update(cx, |ws, cx| ws.place_menu_labels_for_test(&p(name), cx))
+    };
+    let to_tiles = t!("sidebar.move_to_tiles").into_owned();
+    let to_list = t!("sidebar.move_to_list").into_owned();
+    assert!(labels(&ws, cx, "c").contains(&to_tiles));
+
+    change(cx, |st| {
+        st.favorites_view = crate::settings::FavoritesView::List;
+    });
+    refresh(cx);
+    assert!(!labels(&ws, cx, "c").contains(&to_tiles));
+    assert!(!labels(&ws, cx, "a").contains(&to_list));
+}

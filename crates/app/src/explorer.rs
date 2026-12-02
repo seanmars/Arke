@@ -2054,6 +2054,7 @@ impl Explorer {
             AppEvent::Places(places) => {
                 // The first places of a window: Quick Access pins from File Explorer (#45).
                 crate::quick_access::refresh(&self.services.shell, places.clone(), cx);
+                crate::jump_list::note_places(&places, cx);
                 self.places = places.into();
                 self.folder_view_on_places(cx);
                 cx.notify();

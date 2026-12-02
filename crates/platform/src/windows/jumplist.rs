@@ -23,8 +23,9 @@ use windows::Win32::UI::Shell::{
 };
 use windows::core::{Interface, PCWSTR, PWSTR};
 
-/// Max entries per category; Windows shows only about ten by default anyway.
-const MAX_PER_CATEGORY: usize = 8;
+/// Max recent folders; Windows shows only about ten by default anyway. The favorites all go in:
+/// the user chose each one, and Windows leaves out what doesn't fit.
+const RECENT_MAX: usize = 8;
 
 /// Shortcut arguments: the quoted folder path.
 fn args_for(folder: &Path) -> String {
@@ -208,7 +209,7 @@ pub fn update(
     let removed: IObjectArray = unsafe { list.BeginList(&raw mut slots) }?;
     // SAFETY: as above.
     let skip = unsafe { removed_args(&removed) };
-    let links = |items: Vec<(&Path, String)>| -> Vec<IShellLinkW> {
+    let links = |items: Vec<(&Path, String)>, max: usize| -> Vec<IShellLinkW> {
         items
             .into_iter()
             .filter(|(folder, _)| !skip.contains(&args_for(folder)))
@@ -218,7 +219,7 @@ pub fn update(
                 // SAFETY: as above.
                 unsafe { link(&exe, &args, &title, &tip, folder_icon) }
             })
-            .take(MAX_PER_CATEGORY)
+            .take(max)
             .collect()
     };
     let append = |name: &str, items: &[IShellLinkW]| -> bool {
@@ -240,6 +241,7 @@ pub fn update(
             .iter()
             .map(|(folder, name)| (folder.as_path(), name.clone()))
             .collect(),
+        usize::MAX,
     );
     let mut tasks = Vec::new();
     if append(labels.favorites, &favorite_links) {
@@ -249,6 +251,7 @@ pub fn update(
                 .filter(|folder| !favorites.iter().any(|(favorite, _)| favorite == *folder))
                 .map(|folder| (folder.as_path(), title_for(folder)))
                 .collect(),
+            RECENT_MAX,
         );
         // Ignored: as above, a category that fails is left out.
         let _ = append(labels.recent, &recent_links);

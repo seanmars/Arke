@@ -1,0 +1,3 @@
+# Agent rules
+
+- **DO NOT MERGE ANYTHING TO MAIN BRANCH**

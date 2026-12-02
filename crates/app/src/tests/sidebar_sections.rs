@@ -1,5 +1,5 @@
-//! GPUI tests for the sidebar's sections (`workspace/sidebar.rs`): Favorites, This PC and Network
-//! each collapse to their heading and expand again with a click (remembered in the
+//! GPUI tests for the sidebar's sections (`workspace/sidebar.rs`): Favorites, This PC, WSL and
+//! Network each collapse to their heading and expand again with a click (remembered in the
 //! settings), Favorites' heading comes before its tiles (#648), a drop on a collapsed heading still
 //! lands, and a shadow under the Home row shows
 //! while the places are scrolled. Home, Favorites and This PC hide and come back from the
@@ -433,6 +433,7 @@ fn with_hide(hide: &str) -> Vec<String> {
         t!("sidebar.favorites").into_owned(),
         t!("shelf.title").into_owned(),
         t!("sidebar.this_pc").into_owned(),
+        t!("sidebar.wsl").into_owned(),
         t!("sidebar.network").into_owned(),
         "-".to_owned(),
         t!("sidebar.follow_folder").into_owned(),
@@ -499,6 +500,7 @@ fn sections_hide_from_their_heading_and_come_back(cx: &mut TestAppContext) {
             favorites.clone(),
             t!("shelf.title").into_owned(),
             this_pc.clone(),
+            t!("sidebar.wsl").into_owned(),
             network,
             "-".to_owned(),
             t!("sidebar.follow_folder").into_owned(),
@@ -506,7 +508,7 @@ fn sections_hide_from_their_heading_and_come_back(cx: &mut TestAppContext) {
     );
     assert_eq!(
         checks(&ws, cx),
-        Some(vec![true, false, true, false, true, false])
+        Some(vec![true, false, true, false, true, true, false])
     );
     pick(&ws, cx, &this_pc);
     assert_eq!(current(cx).hidden_sections, vec![SidebarSection::Favorites]);
@@ -516,7 +518,7 @@ fn sections_hide_from_their_heading_and_come_back(cx: &mut TestAppContext) {
     right_click(cx, at);
     assert_eq!(
         checks(&ws, cx),
-        Some(vec![true, false, true, true, true, false])
+        Some(vec![true, false, true, true, true, true, false])
     );
     pick(&ws, cx, &favorites);
     assert!(current(cx).hidden_sections.is_empty());
@@ -552,7 +554,7 @@ fn home_hides_only_its_row(cx: &mut TestAppContext) {
     right_click(cx, at);
     assert_eq!(
         checks(&ws, cx),
-        Some(vec![false, true, true, true, true, false])
+        Some(vec![false, true, true, true, true, true, false])
     );
     pick(&ws, cx, &home);
     assert!(current(cx).hidden_sections.is_empty());
@@ -649,11 +651,74 @@ fn network_hides_and_comes_back(cx: &mut TestAppContext) {
     right_click(cx, at);
     assert_eq!(
         checks(&ws, cx),
-        Some(vec![true, true, true, true, false, false])
+        Some(vec![true, true, true, true, true, false, false])
     );
     pick(&ws, cx, &network);
     assert!(current(cx).hidden_sections.is_empty());
     assert!(drawn(cx, "network-header"), "back");
+}
+
+/// The WSL distros have their own section under This PC, not rows of This PC: it collapses on
+/// its own, hides from its heading's menu and comes back from the sidebar's empty space.
+#[gpui::test]
+fn wsl_is_its_own_section(cx: &mut TestAppContext) {
+    let fs = FakeFs::new();
+    fs.insert_many(r"C:\w", 1);
+    let shell = Arc::new(FakeShell::default());
+    shell.extra_places.lock().push(crate::shell::Place {
+        label: "Ubuntu".into(),
+        path: PathBuf::from(r"\\wsl.localhost\Ubuntu"),
+        kind: crate::shell::PlaceKind::Wsl,
+    });
+    let (ws, cx) = setup_workspace_with(cx, fs, shell, r"C:\w");
+    let view = ws.update(cx, |ws, _| ws.active_view().clone());
+    wait_until(cx, &view, "load", loaded(r"C:\w"));
+    cx.simulate_resize(gpui::size(px(1200.), px(900.)));
+    refresh(cx);
+    let distro = "sidebar Ubuntu";
+    let hide = t!("sidebar.hide_section").into_owned();
+    let wsl = t!("sidebar.wsl").into_owned();
+
+    let (this_pc, heading, row) = (
+        bounds(cx, "this-pc-header"),
+        bounds(cx, "wsl-header"),
+        bounds(cx, distro),
+    );
+    assert!(
+        this_pc.top() < heading.top() && heading.top() < row.top(),
+        "under its own heading, after This PC"
+    );
+    change(cx, |st| st.toggle_collapsed(SidebarSection::ThisPc));
+    refresh(cx);
+    assert!(drawn(cx, distro), "not one of This PC's rows");
+    change(cx, |st| st.toggle_collapsed(SidebarSection::ThisPc));
+    refresh(cx);
+
+    let at = bounds(cx, "wsl-header").center();
+    click(cx, at);
+    refresh(cx);
+    assert!(collapsed(cx, SidebarSection::Wsl));
+    assert!(!drawn(cx, distro), "collapsed to its heading");
+    click(cx, at);
+    refresh(cx);
+    assert!(drawn(cx, distro));
+
+    right_click(cx, at);
+    assert_eq!(menu(&ws, cx), Some(with_hide(&hide)));
+    pick(&ws, cx, &hide);
+    assert_eq!(current(cx).hidden_sections, vec![SidebarSection::Wsl]);
+    assert!(!drawn(cx, "wsl-header") && !drawn(cx, distro), "gone");
+    assert!(drawn(cx, "this-pc-header"), "This PC stays");
+
+    let at = bounds(cx, "tab-list-end").center();
+    right_click(cx, at);
+    assert_eq!(
+        checks(&ws, cx),
+        Some(vec![true, true, true, true, false, true, false])
+    );
+    pick(&ws, cx, &wsl);
+    assert!(current(cx).hidden_sections.is_empty());
+    assert!(drawn(cx, "wsl-header") && drawn(cx, distro), "back");
 }
 
 /// A right click on a section's heading opens the sections menu, even with no empty space to
@@ -671,7 +736,7 @@ fn heading_opens_the_sections_menu(cx: &mut TestAppContext, heading: &str) {
     );
     assert_eq!(
         checks(&ws, cx),
-        Some(vec![false, true, true, true, true, true, false])
+        Some(vec![false, true, true, true, true, true, true, false])
     );
     // Hidden from this heading's menu, shown again from another's.
     pick(&ws, cx, &this_pc);
@@ -864,7 +929,7 @@ fn the_shelf_hides_and_comes_back(cx: &mut TestAppContext) {
     right_click(cx, at);
     assert_eq!(
         checks(&ws, cx),
-        Some(vec![true, true, false, true, true, false])
+        Some(vec![true, true, false, true, true, true, false])
     );
     pick(&ws, cx, &shelf);
     assert!(current(cx).hidden_sections.is_empty());

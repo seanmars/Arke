@@ -46,6 +46,14 @@ sidebar.this_pc:
   es: Este equipo
   pt-BR: Este Computador
   ja: PC
+sidebar.wsl:
+  en: WSL
+  zh-TW: WSL
+  zh-CN: WSL
+  de: WSL
+  es: WSL
+  pt-BR: WSL
+  ja: WSL
 sidebar.collapse:
   en: Collapse sidebar
   zh-TW: 收合側邊欄

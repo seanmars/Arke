@@ -8,7 +8,7 @@
 //!
 //! Ctrl+T opens the location palette (`palette.rs`): Enter opens a new tab, Shift+Enter opens a split.
 
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::rc::Rc;
 use std::sync::Arc;
 use std::time::Instant;
@@ -215,33 +215,6 @@ impl Tab {
             compare: None,
         }
     }
-}
-
-thread_local! {
-    /// Folder just pinned to the list (tiles were full) and its serial, so the sidebar row flashes
-    /// and shows where it went.
-    static PIN_FLASH: std::cell::RefCell<Option<(PathBuf, u32)>> =
-        const { std::cell::RefCell::new(None) };
-    static PIN_FLASH_SERIAL: std::cell::Cell<u32> = const { std::cell::Cell::new(0) };
-}
-
-/// Flashes this sidebar list row, e.g. after pinning overflowed from the tiles into the list.
-pub(crate) fn flash_pin(path: PathBuf) {
-    let serial = PIN_FLASH_SERIAL.with(|s| {
-        s.set(s.get().wrapping_add(1));
-        s.get()
-    });
-    PIN_FLASH.with(|f| *f.borrow_mut() = Some((path, serial)));
-}
-
-/// Animation serial if this row should flash.
-pub(crate) fn pin_flash(path: &Path) -> Option<u32> {
-    PIN_FLASH.with(|f| {
-        f.borrow()
-            .as_ref()
-            .filter(|(p, _)| p == path)
-            .map(|(_, serial)| *serial)
-    })
 }
 
 /// A tab being dragged. Over another tab it reorders; over the right half of the content area it splits.

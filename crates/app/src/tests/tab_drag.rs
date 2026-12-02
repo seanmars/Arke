@@ -377,6 +377,7 @@ fn the_tab_menu_adds_and_removes_a_favorite(cx: &mut TestAppContext) {
         fs.insert_many(dir, 1);
     }
     let (ws, cx) = setup_workspace(cx, fs, r"C:\w");
+    show_tiles(cx);
     let first = ws.update(cx, |ws, _| ws.active_view().clone());
     wait_until(cx, &first, "w", loaded(r"C:\w"));
     with_settings(cx, |s| s.favorites = Some(vec![p(r"C:\a"), p(r"C:\b")]));
@@ -412,18 +413,18 @@ fn the_tab_menu_adds_and_removes_a_favorite(cx: &mut TestAppContext) {
     cx.run_until_parked();
     assert_eq!(favorites(cx), Some(vec![p(r"C:\a"), p(r"C:\b")]));
 
-    // Full tiles: the list below takes it, and the menu still says it is a favorite.
-    let full: Vec<PathBuf> = (0..crate::settings::FAVORITES_MAX)
-        .map(|n| p(&format!(r"C:\t{n}")))
-        .collect();
-    with_settings(cx, |s| s.favorites = Some(full.clone()));
+    // Many tiles: it still goes on the tiles, last, and the menu says it is a favorite.
+    let many: Vec<PathBuf> = (0..30).map(|n| p(&format!(r"C:\t{n}"))).collect();
+    with_settings(cx, |s| s.favorites = Some(many.clone()));
     ws.update_in(cx, |ws, window, cx| {
         ws.run_tab_menu_for_test(0, &add, window, cx);
     });
     cx.run_until_parked();
-    assert_eq!(favorites(cx), Some(full));
+    let mut with_it = many;
+    with_it.push(p(r"C:\w"));
+    assert_eq!(favorites(cx), Some(with_it));
     let pinned = cx.update(|_, cx| SettingsStore::global(cx).read(cx).settings.pinned.clone());
-    assert_eq!(pinned, [p(r"C:\w")]);
+    assert!(pinned.is_empty());
     let labels = ws.update(cx, |ws, cx| ws.tab_menu_labels_for_test(0, cx));
     assert!(labels.contains(&remove), "{labels:?}");
 }
@@ -448,6 +449,7 @@ fn folders_and_tabs_dragged_onto_the_favorites_are_added_where_the_mark_shows(
     }
     let shell = Arc::new(FakeShell::default());
     let (ws, cx) = setup_workspace_with(cx, fs, Arc::clone(&shell), r"C:\f");
+    show_tiles(cx);
     let view = ws.update(cx, |ws, _| ws.active_view().clone());
     wait_until(cx, &view, "f", loaded(r"C:\f"));
     with_settings(cx, |s| {
@@ -552,6 +554,7 @@ fn folders_from_explorer_dropped_on_the_favorites_are_added(cx: &mut TestAppCont
         fs.insert_many(dir, 1);
     }
     let (ws, cx) = setup_workspace(cx, fs, r"C:\f");
+    show_tiles(cx);
     let view = ws.update(cx, |ws, _| ws.active_view().clone());
     wait_until(cx, &view, "f", loaded(r"C:\f"));
     with_settings(cx, |s| s.favorites = Some(vec![p(r"C:\a")]));
@@ -700,6 +703,7 @@ fn files_from_explorer_dropped_on_a_tile_edge_go_into_it(cx: &mut TestAppContext
     }
     let shell = Arc::new(FakeShell::default());
     let (ws, cx) = setup_workspace_with(cx, fs, Arc::clone(&shell), r"C:\f");
+    show_tiles(cx);
     let view = ws.update(cx, |ws, _| ws.active_view().clone());
     wait_until(cx, &view, "f", loaded(r"C:\f"));
     with_settings(cx, |s| {
@@ -796,6 +800,7 @@ fn folders_from_explorer_dropped_on_a_tile_edge_are_still_added(cx: &mut TestApp
     }
     let shell = Arc::new(FakeShell::default());
     let (ws, cx) = setup_workspace_with(cx, fs, Arc::clone(&shell), r"C:\f");
+    show_tiles(cx);
     let view = ws.update(cx, |ws, _| ws.active_view().clone());
     wait_until(cx, &view, "f", loaded(r"C:\f"));
     with_settings(cx, |s| s.favorites = Some(vec![p(r"C:\a"), p(r"C:\b")]));

@@ -195,6 +195,7 @@ fn walk_down(ws: &Entity<Workspace>, cx: &mut VisualTestContext) -> Vec<String> 
 fn the_keyboard_walk_skips_the_hidden_favorites_not_the_hidden_home(cx: &mut TestAppContext) {
     use crate::settings::SidebarSection;
     let (ws, cx) = window(cx);
+    show_tiles(cx);
     let hide = |cx: &mut VisualTestContext, sections: Vec<SidebarSection>| {
         cx.update(|_, cx| {
             crate::settings::SettingsStore::global(cx).update(cx, |s, cx| {
@@ -254,6 +255,7 @@ fn the_keyboard_walk_skips_the_hidden_favorites_not_the_hidden_home(cx: &mut Tes
 fn the_keyboard_walk_meets_the_favorites_heading_before_its_tiles(cx: &mut TestAppContext) {
     use crate::settings::SidebarSection;
     let (ws, cx) = window(cx);
+    show_tiles(cx);
     let set = |cx: &mut VisualTestContext, f: Box<dyn FnOnce(&mut crate::settings::Settings)>| {
         cx.update(|_, cx| {
             crate::settings::SettingsStore::global(cx).update(cx, |s, cx| s.update(f, cx));

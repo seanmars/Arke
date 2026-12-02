@@ -12,7 +12,7 @@ use std::time::{Duration, Instant};
 
 use gpui::{App, Global};
 
-use crate::settings::{PinPlace, Settings, SettingsStore};
+use crate::settings::{Settings, SettingsStore};
 use crate::shell::{Place, Shell};
 
 /// Reads are skipped when the last one ended less than this long ago.
@@ -58,9 +58,7 @@ pub(crate) fn sync(settings: &mut Settings, windows_pinned: &[PathBuf], places: 
         if seen.contains(&key(path)) || is_favorite(settings, path, places) {
             continue;
         }
-        if settings.pin(path, places) != PinPlace::Already {
-            changed = true;
-        }
+        changed |= settings.pin(path, places);
     }
     if settings.quick_access_seen.as_deref() != Some(windows_pinned) {
         settings.quick_access_seen = Some(windows_pinned.to_vec());
@@ -123,7 +121,6 @@ pub(crate) fn refresh(shell: &Arc<dyn Shell>, places: Vec<Place>, cx: &mut App) 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::settings::FAVORITES_MAX;
     use crate::shell::{KnownFolder, PlaceKind};
 
     fn p(name: &str) -> PathBuf {
@@ -219,15 +216,16 @@ mod tests {
     }
 
     #[test]
-    fn full_tiles_send_it_to_the_list() {
+    fn many_tiles_still_take_it_last() {
         let mut st = Settings {
-            favorites: Some((0..FAVORITES_MAX).map(|i| p(&format!("t{i}"))).collect()),
+            favorites: Some((0..30).map(|i| p(&format!("t{i}"))).collect()),
             // Synced before, with nothing pinned in Windows then: "extra" is new.
             quick_access_seen: Some(Vec::new()),
             ..Settings::default()
         };
         assert!(sync(&mut st, &[p("extra")], &places()));
-        assert_eq!(st.pinned, vec![p("extra")]);
-        assert_eq!(st.tiles(&places()).len(), FAVORITES_MAX);
+        assert!(st.pinned.is_empty());
+        assert_eq!(st.tiles(&places()).len(), 31);
+        assert_eq!(st.tiles(&places()).last(), Some(&p("extra")));
     }
 }

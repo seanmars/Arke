@@ -27,18 +27,6 @@ const STARTUP_WAIT: Duration = Duration::from_millis(60);
 pub(crate) const RESTORED_WINDOWS_MAX: usize = 20;
 /// Number of recent folders to remember.
 pub(crate) const RECENT_MAX: usize = 50;
-/// Max favorite tiles; further pins go to the list below.
-pub(crate) const FAVORITES_MAX: usize = 12;
-
-/// Where a pin ended up.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum PinPlace {
-    Tiles,
-    /// Tiles were full, so it went to the list below.
-    List,
-    /// Already pinned; nothing changed.
-    Already,
-}
 
 /// Drop target for a dragged pin: an index in the tiles or the list (past the end means last).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -118,6 +106,7 @@ mod lenient {
 
     fields!(
         tab_layout,
+        favorites_view,
         new_tab,
         last_tab,
         density,
@@ -191,6 +180,26 @@ pub(crate) enum TabLayout {
     Vertical,
     /// Tabs on top (browsers, Windows 11 Explorer).
     Horizontal,
+}
+
+/// How the sidebar draws the favorites on the tiles (the switch on the Favorites heading).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub(crate) enum FavoritesView {
+    /// A grid of tiles, the list of the other favorites under it.
+    Tiles,
+    /// Rows, above the rest of the list.
+    #[default]
+    List,
+}
+
+impl FavoritesView {
+    pub(crate) const fn toggled(self) -> Self {
+        match self {
+            Self::Tiles => Self::List,
+            Self::List => Self::Tiles,
+        }
+    }
 }
 
 /// What Ctrl+T and the New tab buttons do (#90).
@@ -808,9 +817,12 @@ pub(crate) struct Settings {
     pub(crate) version: u32,
     /// Pinned folders that do not fit on the tiles: the list under the tiles, in user order.
     pub(crate) pinned: Vec<PathBuf>,
-    /// Pinned folders on the tiles (at most [`FAVORITES_MAX`]). `None` means the defaults
+    /// Pinned folders on the tiles, as many as the user pins. `None` means the defaults
     /// (Desktop, Downloads, Documents, Pictures, Music, Videos).
     pub(crate) favorites: Option<Vec<PathBuf>>,
+    /// How the sidebar draws the favorites on the tiles: as tiles, or as rows of the list.
+    #[serde(deserialize_with = "lenient::favorites_view")]
+    pub(crate) favorites_view: FavoritesView,
     /// Folders pinned to Quick Access in File Explorer as of the last sync into the favorites
     /// (#45). `None` until the first sync. Kept so a folder removed from the favorites here is not
     /// added back while it stays pinned in Windows.
@@ -1124,6 +1136,7 @@ impl Default for Settings {
             version: SETTINGS_VERSION,
             pinned: Vec::new(),
             favorites: None,
+            favorites_view: FavoritesView::default(),
             quick_access_seen: None,
             recycle_pinned: true,
             recent: Vec::new(),
@@ -1325,7 +1338,6 @@ impl Settings {
                 .iter()
                 .filter(|p| matches!(p.kind, PlaceKind::Folder(kf) if kf != KnownFolder::Profile))
                 .map(|p| p.path.clone())
-                .take(FAVORITES_MAX)
                 .collect(),
         }
     }
@@ -1335,24 +1347,18 @@ impl Settings {
         self.pinned.iter().any(|p| p == path) || self.tiles(places).iter().any(|p| p == path)
     }
 
-    /// Pins to the tiles if there is room, otherwise to the list. Already pinned folders stay put. Returns where it went.
-    pub(crate) fn pin(&mut self, path: &Path, places: &[crate::shell::Place]) -> PinPlace {
+    /// Pins to the last tile. Already pinned folders stay put. Returns whether it was pinned now.
+    pub(crate) fn pin(&mut self, path: &Path, places: &[crate::shell::Place]) -> bool {
         if self.is_pinned(path, places) {
-            return PinPlace::Already;
+            return false;
         }
         let mut tiles = self.tiles(places);
-        if tiles.len() < FAVORITES_MAX {
-            tiles.push(path.to_path_buf());
-            self.favorites = Some(tiles);
-            PinPlace::Tiles
-        } else {
-            self.pinned.push(path.to_path_buf());
-            PinPlace::List
-        }
+        tiles.push(path.to_path_buf());
+        self.favorites = Some(tiles);
+        true
     }
 
     /// Drags a pinned folder to `slot`: reorders within an area, moves across areas.
-    /// Dropping a list entry on full tiles swaps it with that tile (the displaced tile takes its list slot).
     pub(crate) fn place_pin(&mut self, path: &Path, slot: PinSlot, places: &[crate::shell::Place]) {
         let mut tiles = self.tiles(places);
         let mut list = self.pinned.clone();
@@ -1365,13 +1371,7 @@ impl Settings {
             }
             (PinSlot::Tile(to), None, Some(from)) => {
                 let moved = list.remove(from);
-                if tiles.len() >= FAVORITES_MAX {
-                    let to = to.min(tiles.len() - 1);
-                    let bumped = std::mem::replace(&mut tiles[to], moved);
-                    list.insert(from, bumped);
-                } else {
-                    tiles.insert(to.min(tiles.len()), moved);
-                }
+                tiles.insert(to.min(tiles.len()), moved);
             }
             (PinSlot::List(to), _, Some(from)) => {
                 let moved = list.remove(from);
@@ -1390,8 +1390,7 @@ impl Settings {
 
     /// Puts a folder in at `slot`, an insertion point (a tile or list index, past the end means
     /// last), whether or not it was pinned: one already on the tiles or in the list moves there.
-    /// On full tiles the last other tile makes room, going to the top of the list. Returns where
-    /// the folder ended up.
+    /// Returns where the folder ended up.
     pub(crate) fn insert_pin(
         &mut self,
         path: &Path,
@@ -1415,12 +1414,7 @@ impl Settings {
                 let at = take(&mut tiles, at).min(tiles.len());
                 list.retain(|p| p != path);
                 tiles.insert(at, path.to_path_buf());
-                if tiles.len() > FAVORITES_MAX
-                    && let Some(last) = tiles.iter().rposition(|p| p != path)
-                {
-                    list.insert(0, tiles.remove(last));
-                }
-                PinSlot::Tile(tiles.iter().position(|p| p == path).unwrap_or(at))
+                PinSlot::Tile(at)
             }
             PinSlot::List(at) => {
                 let at = take(&mut list, at).min(list.len());
@@ -1444,17 +1438,10 @@ impl Settings {
         self.favorite_names.remove(&crate::place_names::key(path));
     }
 
-    /// Pins or unpins. Returns where the pin went, or `None` when unpinned.
-    pub(crate) fn toggle_pin(
-        &mut self,
-        path: &Path,
-        places: &[crate::shell::Place],
-    ) -> Option<PinPlace> {
-        if self.is_pinned(path, places) {
+    /// Pins or unpins.
+    pub(crate) fn toggle_pin(&mut self, path: &Path, places: &[crate::shell::Place]) {
+        if !self.pin(path, places) {
             self.unpin(path, places);
-            None
-        } else {
-            Some(self.pin(path, places))
         }
     }
 
@@ -1469,19 +1456,15 @@ impl Settings {
         self.pinned.insert(0, path.to_path_buf());
     }
 
-    /// Moves a list entry to the last tile. Returns `false` and does nothing if the tiles are full.
-    pub(crate) fn move_to_tiles(&mut self, path: &Path, places: &[crate::shell::Place]) -> bool {
+    /// Moves a list entry to the last tile.
+    pub(crate) fn move_to_tiles(&mut self, path: &Path, places: &[crate::shell::Place]) {
         let mut tiles = self.tiles(places);
         if tiles.iter().any(|p| p == path) {
-            return true;
-        }
-        if tiles.len() >= FAVORITES_MAX {
-            return false;
+            return;
         }
         self.pinned.retain(|p| p != path);
         tiles.push(path.to_path_buf());
         self.favorites = Some(tiles);
-        true
     }
 }
 
@@ -2344,6 +2327,24 @@ mod tests {
     /// Before 0.8 only This PC collapsed: a file with `this_pc_collapsed: true` keeps it collapsed,
     /// the old key isn't written back, and a section name from a later version is skipped rather
     /// than failing the file.
+    /// The Favorites heading's switch is saved: a list by default, tiles once switched, and back
+    /// to a list for a value a later version may add.
+    #[test]
+    fn favorites_view_is_saved() {
+        let read = |json: &[u8]| parse_settings(json, Path::new("settings.json")).unwrap();
+        assert_eq!(read(b"{}").favorites_view, FavoritesView::List);
+        let tiles = Settings {
+            favorites_view: FavoritesView::Tiles,
+            ..Settings::default()
+        };
+        let json = serde_json::to_string(&tiles).unwrap();
+        assert!(json.contains(r#""favorites_view":"tiles""#), "{json}");
+        assert_eq!(read(json.as_bytes()).favorites_view, FavoritesView::Tiles);
+        let later = read(br#"{"favorites_view": "carousel", "show_hidden": true}"#);
+        assert_eq!(later.favorites_view, FavoritesView::List);
+        assert!(later.show_hidden, "the rest of the file too");
+    }
+
     #[test]
     fn collapsed_this_pc_carries_over_to_the_sections() {
         let read = |json: &[u8]| parse_settings(json, Path::new("settings.json")).unwrap();
@@ -2552,10 +2553,10 @@ mod tests {
         assert!(matches!(parse_export(b"[1, 2]"), Err(BackupError::NotArke)));
     }
 
-    /// Pinning fills the tiles first, then the list. Unpinning works from either. Entries can move
-    /// between the two, but not onto full tiles.
+    /// Pinning adds a tile, however many there are. Unpinning works from the tiles and the list,
+    /// and entries move between the two.
     #[test]
-    fn pin_fills_tiles_then_the_list() {
+    fn pin_adds_a_tile_however_many_there_are() {
         use crate::shell::{KnownFolder, Place, PlaceKind};
         let places = vec![
             Place {
@@ -2575,41 +2576,36 @@ mod tests {
         assert!(s.is_pinned(Path::new(r"C:\home\Desktop"), &places));
         assert!(!s.is_pinned(Path::new(r"C:\home"), &places));
 
-        for n in 1..FAVORITES_MAX {
-            s.pin(&p(n), &places);
+        // The tiles take every pin, past the twelve they used to hold; pinning twice changes nothing.
+        for n in 1..=20 {
+            assert!(s.pin(&p(n), &places));
         }
-        assert_eq!(s.tiles(&places).len(), FAVORITES_MAX);
+        assert!(!s.pin(&p(20), &places));
+        assert!(!s.pin(&p(1), &places));
+        assert_eq!(s.tiles(&places).len(), 21);
+        assert_eq!(s.tiles(&places).last(), Some(&p(20)));
         assert!(s.pinned.is_empty());
-        // Tiles full: further pins go to the list; pinning twice changes nothing.
-        s.pin(&p(100), &places);
-        s.pin(&p(100), &places);
-        s.pin(&p(1), &places);
-        assert_eq!(s.pinned, [p(100)]);
-        assert_eq!(s.tiles(&places).len(), FAVORITES_MAX);
-        assert!(s.is_pinned(&p(100), &places));
 
-        // Tiles full, so a list entry cannot move up.
-        assert!(!s.move_to_tiles(&p(100), &places));
-        assert_eq!(s.pinned, [p(100)]);
-        // Moving a tile down (to the front of the list) frees a slot, then the list entry can move up.
+        // A tile moved down goes to the front of the list, and back up to the last tile.
         s.move_to_list(&p(3), &places);
-        assert_eq!(s.pinned, [p(3), p(100)]);
-        assert!(s.move_to_tiles(&p(100), &places));
+        s.move_to_list(&p(20), &places);
+        assert_eq!(s.pinned, [p(20), p(3)]);
+        s.move_to_tiles(&p(20), &places);
         assert_eq!(s.pinned, [p(3)]);
-        assert_eq!(s.tiles(&places).last(), Some(&p(100)));
+        assert_eq!(s.tiles(&places).last(), Some(&p(20)));
 
         // Unpinning works for tiles, list entries and defaults.
         s.toggle_pin(&p(3), &places);
-        s.toggle_pin(&p(100), &places);
+        s.toggle_pin(&p(20), &places);
         s.unpin(Path::new(r"C:\home\Desktop"), &places);
         assert!(s.pinned.is_empty());
-        assert!(!s.is_pinned(&p(100), &places));
+        assert!(!s.is_pinned(&p(20), &places));
         assert!(!s.is_pinned(Path::new(r"C:\home\Desktop"), &places));
-        // Removed from the tiles: p100 and Desktop (p3 was in the list at that point).
-        assert_eq!(s.tiles(&places).len(), FAVORITES_MAX - 2);
+        // Removed from the tiles: p20 and Desktop (p3 was in the list at that point).
+        assert_eq!(s.tiles(&places).len(), 18);
     }
 
-    /// Dragging reorders within an area and moves across areas; onto full tiles a list entry swaps.
+    /// Dragging reorders within an area and moves across areas.
     #[test]
     fn dragging_pins_reorders_and_moves_between_areas() {
         let p = |n: usize| PathBuf::from(format!(r"D:\p{n}"));
@@ -2636,17 +2632,17 @@ mod tests {
         s.place_pin(&p(99), PinSlot::Tile(0), &[]);
         assert!(!s.is_pinned(&p(99), &[]));
 
-        // Tiles full: a list entry dragged onto them swaps with that tile.
-        let mut full = Settings {
-            favorites: Some((0..FAVORITES_MAX).map(p).collect()),
+        // Many tiles: a list entry dragged onto them goes in beside the others, none leaves.
+        let mut many = Settings {
+            favorites: Some((0..30).map(p).collect()),
             pinned: vec![p(50), p(51)],
             ..Settings::default()
         };
-        full.place_pin(&p(51), PinSlot::Tile(3), &[]);
-        let tiles = full.favorites.clone().unwrap();
-        assert_eq!(tiles.len(), FAVORITES_MAX);
+        many.place_pin(&p(51), PinSlot::Tile(3), &[]);
+        let tiles = many.favorites.clone().unwrap();
+        assert_eq!(tiles.len(), 31);
         assert_eq!(tiles[3], p(51));
-        assert_eq!(full.pinned, [p(50), p(3)]);
+        assert_eq!(many.pinned, [p(50)]);
     }
 
     /// Folders dragged onto the sidebar go in at an insertion point, whether pinned before or not.
@@ -2671,17 +2667,20 @@ mod tests {
         s.insert_pin(&p(1), PinSlot::List(usize::MAX), &[]);
         assert_eq!(s.pinned, [p(1)]);
 
-        // Full tiles: the last other tile makes room, to the top of the list.
-        let mut full = Settings {
-            favorites: Some((0..FAVORITES_MAX).map(p).collect()),
+        // Many tiles: one more goes in last, and no tile makes room for it.
+        let mut many = Settings {
+            favorites: Some((0..30).map(p).collect()),
             pinned: vec![p(50)],
             ..Settings::default()
         };
-        full.insert_pin(&p(99), PinSlot::Tile(usize::MAX), &[]);
-        let tiles = full.favorites.clone().unwrap();
-        assert_eq!(tiles.len(), FAVORITES_MAX);
+        assert_eq!(
+            many.insert_pin(&p(99), PinSlot::Tile(usize::MAX), &[]),
+            PinSlot::Tile(30)
+        );
+        let tiles = many.favorites.clone().unwrap();
+        assert_eq!(tiles.len(), 31);
         assert_eq!(tiles.last(), Some(&p(99)));
-        assert_eq!(full.pinned, [p(FAVORITES_MAX - 1), p(50)]);
+        assert_eq!(many.pinned, [p(50)]);
     }
 
     /// Acrylic saves so 0.10 still reads the file: `material` keeps a value 0.10 knows and the

@@ -336,13 +336,34 @@ impl Workspace {
         slot: crate::settings::PinSlot,
         cx: &mut Context<Self>,
     ) {
+        self.end_pin_drag(cx);
+        self.move_pin(path, slot, cx);
+    }
+
+    /// A favorite's drag is over: let go somewhere it lands.
+    fn end_pin_drag(&mut self, cx: &mut Context<Self>) {
         self.sidebar
             .update(cx, |s, _| s.favorite_drag.pin_dragging = false);
         self.sidebar
             .update(cx, |s, _| s.favorite_drag.origin = None);
         self.sidebar.update(cx, |s, _| s.favorite_drag.end_tile());
         pindrop::clear(cx);
-        self.move_pin(path, slot, cx);
+    }
+
+    /// A favorite dropped on a tile's favorite drawn as a row (`FavoritesView::List`). One moved
+    /// among those rows on the way (`pin_over_slot`) is where it was let go.
+    pub(super) fn drop_pin_on_tile_row(
+        &mut self,
+        dragged: &DraggedPin,
+        ix: usize,
+        cx: &mut Context<Self>,
+    ) {
+        if self.tile_favorites(cx).contains(&dragged.path) {
+            self.end_pin_drag(cx);
+            cx.notify();
+        } else {
+            self.place_pin(&dragged.path, PinSlot::Tile(ix), cx);
+        }
     }
 
     /// A pin dropped in a gap of the tile grid. A list entry goes in the last slot; a tile keeps the
@@ -375,13 +396,8 @@ impl Workspace {
             Some(PinSlot::List(at)) => at,
             _ => ix,
         };
-        self.sidebar
-            .update(cx, |s, _| s.favorite_drag.pin_dragging = false);
-        self.sidebar
-            .update(cx, |s, _| s.favorite_drag.origin = None);
-        self.sidebar.update(cx, |s, _| s.favorite_drag.end_tile());
-        pindrop::clear(cx);
-        // Moved into the list on the way (`pin_over_list`): it is where it was let go.
+        self.end_pin_drag(cx);
+        // Moved into the list on the way (`pin_over_slot`): it is where it was let go.
         if SettingsStore::global(cx)
             .read(cx)
             .settings
@@ -417,13 +433,21 @@ impl Workspace {
         cx.notify();
     }
 
-    /// A favorite dragged over the list at slot `at` (a row's place, the heading's first slot, the
-    /// Recycle Bin's last): it goes there at once and its row is the gap where it would land, the
-    /// rows making room, as tiles do among the tiles. A tile turns into a list entry on the way,
-    /// its copy under the pointer turning into a row.
-    pub(super) fn pin_over_list(
+    /// The favorites of `slot`'s area, in order: the tiles or the list.
+    fn pin_order(&self, slot: PinSlot, cx: &mut Context<Self>) -> Vec<PathBuf> {
+        match slot {
+            PinSlot::Tile(_) => self.tile_favorites(cx),
+            PinSlot::List(_) => SettingsStore::global(cx).read(cx).settings.pinned.clone(),
+        }
+    }
+
+    /// A favorite dragged over `slot` (a row's place, the heading's first slot, the Recycle Bin's
+    /// last, a tile's favorite drawn as a row): it goes there at once and its row is the gap where
+    /// it would land, the rows making room, as tiles do among the tiles. A tile turns into a list
+    /// entry on the way, its copy under the pointer turning into a row.
+    pub(super) fn pin_over_slot(
         &mut self,
-        at: usize,
+        slot: PinSlot,
         e: &DragMoveEvent<DraggedPin>,
         cx: &mut Context<Self>,
     ) {
@@ -432,28 +456,29 @@ impl Workspace {
             return;
         }
         let path = e.drag(cx).path.clone();
-        let pinned = &SettingsStore::global(cx).read(cx).settings.pinned;
+        let order = self.pin_order(slot, cx);
+        let (PinSlot::Tile(at) | PinSlot::List(at)) = slot;
         let already =
-            pinned.get(at) == Some(&path) || (at >= pinned.len() && pinned.last() == Some(&path));
+            order.get(at) == Some(&path) || (at >= order.len() && order.last() == Some(&path));
         if already {
             return;
         }
         self.sidebar.read(cx).favorite_drag.tiles.moving();
         self.sidebar.read(cx).favorite_drag.rows.moving();
-        self.move_pin(&path, PinSlot::List(at), cx);
+        self.move_pin(&path, slot, cx);
         self.sidebar.update(cx, |s, _| s.favorite_drag.mark_moved());
         self.sidebar
             .update(cx, |s, _| s.favorite_drag.set_tile(None));
         pindrop::clear(cx);
     }
 
-    /// A favorite dragged over the list row of slot `ix`. One already in the list takes its place
-    /// only once the pointer is past the row's middle, coming from where it is, as tabs do:
-    /// swapped at the row's edge, the rows would trade places back and forth under a pointer
-    /// resting between them.
+    /// A favorite dragged over the row of `slot`. One already in that area takes its place only
+    /// once the pointer is past the row's middle, coming from where it is, as tabs do: swapped at
+    /// the row's edge, the rows would trade places back and forth under a pointer resting between
+    /// them.
     pub(super) fn pin_over_row(
         &mut self,
-        ix: usize,
+        slot: PinSlot,
         e: &DragMoveEvent<DraggedPin>,
         cx: &mut Context<Self>,
     ) {
@@ -462,19 +487,15 @@ impl Workspace {
             return;
         }
         let path = e.drag(cx).path.clone();
-        let from = SettingsStore::global(cx)
-            .read(cx)
-            .settings
-            .pinned
-            .iter()
-            .position(|p| *p == path);
+        let (PinSlot::Tile(ix) | PinSlot::List(ix)) = slot;
+        let from = self.pin_order(slot, cx).iter().position(|p| *p == path);
         if let Some(from) = from {
             let mid = e.bounds.center().y;
             if !((from < ix && at > mid) || (from > ix && at < mid)) {
                 return;
             }
         }
-        self.pin_over_list(ix, e, cx);
+        self.pin_over_slot(slot, e, cx);
     }
 
     /// The dragged favorite was let go outside the sidebar: it leaves the favorites.

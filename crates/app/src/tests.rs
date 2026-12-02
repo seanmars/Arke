@@ -1843,6 +1843,20 @@ fn final_hits(v: &Explorer) -> Vec<String> {
         .map_or_default(|r| r.hits.iter().map(|h| h.rel.to_string()).collect())
 }
 
+/// Draws the sidebar's favorites as tiles: a list by default, the tests of the tile grid switch
+/// to it.
+fn show_tiles(cx: &mut VisualTestContext) {
+    cx.update(|_, cx| {
+        crate::settings::SettingsStore::global(cx).update(cx, |s, cx| {
+            s.update(
+                |st| st.favorites_view = crate::settings::FavoritesView::Tiles,
+                cx,
+            );
+        });
+    });
+    cx.run_until_parked();
+}
+
 fn setup_workspace<'a>(
     cx: &'a mut TestAppContext,
     fs: Arc<FakeFs>,

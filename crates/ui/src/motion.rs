@@ -11,7 +11,7 @@
 //!   sliding after a reorder.
 //! - [`EXIT`] (120 ms): a surface leaving after it was dismissed. Shorter than entering, so closing
 //!   never feels like waiting.
-//! - [`FLASH`] (1600 ms): a one-off highlight fading out (a folder that was just pinned).
+//! - [`FLASH`] (1600 ms): a one-off highlight fading out (a tab asked for again in the background).
 //!
 //! Entering eases out ([`ease_out`]: fast start, soft landing). A panel sliding by its own width
 //! (the sidebar) eases out more gently ([`drawer`]), so the slide is seen. Leaving moves away

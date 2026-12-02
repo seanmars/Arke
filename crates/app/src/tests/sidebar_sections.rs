@@ -86,6 +86,7 @@ fn window(cx: &mut TestAppContext) -> (Entity<Workspace>, &mut VisualTestContext
 #[gpui::test]
 fn favorites_collapse_and_still_take_a_drop(cx: &mut TestAppContext) {
     let (ws, cx) = window(cx);
+    show_tiles(cx);
     change(cx, |st| {
         st.favorites = Some(vec![p("a"), p("b")]);
         st.pinned = vec![p("c")];
@@ -155,6 +156,7 @@ fn favorites_collapse_and_still_take_a_drop(cx: &mut TestAppContext) {
 #[gpui::test]
 fn the_favorites_heading_sits_above_its_tiles(cx: &mut TestAppContext) {
     let (_ws, cx) = window(cx);
+    show_tiles(cx);
     change(cx, |st| {
         st.favorites = Some(vec![p("a"), p("b")]);
         st.pinned = vec![p("c")];
@@ -464,6 +466,7 @@ fn pick(ws: &Entity<Workspace>, cx: &mut VisualTestContext, label: &str) {
 #[gpui::test]
 fn sections_hide_from_their_heading_and_come_back(cx: &mut TestAppContext) {
     let (ws, cx) = window(cx);
+    show_tiles(cx);
     change(cx, |st| {
         st.favorites = Some(vec![p("a")]);
         st.pinned = vec![p("c")];
@@ -541,6 +544,7 @@ fn sections_hide_from_their_heading_and_come_back(cx: &mut TestAppContext) {
 #[gpui::test]
 fn home_hides_only_its_row(cx: &mut TestAppContext) {
     let (ws, cx) = window(cx);
+    show_tiles(cx);
     change(cx, |st| {
         st.favorites = Some(vec![p("a")]);
         st.pinned = vec![p("c")];
@@ -574,6 +578,7 @@ fn home_hides_only_its_row(cx: &mut TestAppContext) {
 #[gpui::test]
 fn favorites_hides_the_tiles_and_the_list_together(cx: &mut TestAppContext) {
     let (_ws, cx) = window(cx);
+    show_tiles(cx);
     change(cx, |st| {
         st.favorites = Some(vec![p("a")]);
         st.pinned = vec![p("c")];
@@ -962,4 +967,22 @@ fn the_shelf_and_favorites_hide_apart(cx: &mut TestAppContext) {
     });
     refresh(cx);
     assert!(!drawn(cx, "shelf-row") && drawn(cx, "pin-row-0"));
+}
+
+/// Untouched, the sidebar draws the favorites as a list: the tiles' favorites as rows above the
+/// list's, no grid.
+#[gpui::test]
+fn the_favorites_are_a_list_by_default(cx: &mut TestAppContext) {
+    let (_ws, cx) = window(cx);
+    change(cx, |st| {
+        st.favorites = Some(vec![p("a"), p("b")]);
+        st.pinned = vec![p("c")];
+    });
+    refresh(cx);
+    assert_eq!(
+        current(cx).favorites_view,
+        crate::settings::FavoritesView::List
+    );
+    assert!(!drawn(cx, "pin-tiles"), "no tiles");
+    assert!(bounds(cx, "fav-row-1").top() < bounds(cx, "pin-row-0").top());
 }

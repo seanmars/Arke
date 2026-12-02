@@ -289,14 +289,9 @@ impl Explorer {
                 };
                 if let Some(path) = path {
                     let places = Arc::clone(&self.places);
-                    let mut went = None;
                     SettingsStore::global(cx).update(cx, |s, cx| {
-                        s.update(|st| went = st.toggle_pin(&path, &places), cx);
+                        s.update(|st| st.toggle_pin(&path, &places), cx);
                     });
-                    if went == Some(crate::settings::PinPlace::List) {
-                        self.notice.text = Some(t!("sidebar.pinned_to_list").into_owned());
-                        crate::workspace::flash_pin(path);
-                    }
                 }
             }
         }

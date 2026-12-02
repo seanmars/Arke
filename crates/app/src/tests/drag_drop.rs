@@ -408,6 +408,7 @@ fn dragging_a_tile_reorders_the_tiles_live(cx: &mut TestAppContext) {
     let fs = FakeFs::new();
     fs.insert_dir(r"C:", vec![dir("a"), dir("b"), dir("c"), dir("d")]);
     let (ws, cx) = setup_workspace(cx, fs, r"C:");
+    show_tiles(cx);
     let view = ws.update(cx, |ws, _| ws.active_view().clone());
     wait_until(cx, &view, "load", loaded(r"C:"));
     let tiles: Vec<PathBuf> = ["a", "b", "c", "d"]

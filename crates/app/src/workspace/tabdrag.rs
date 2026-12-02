@@ -513,6 +513,7 @@ impl Workspace {
         if dragged == path
             || self.sidebar.read(cx).favorite_drag.moved
             || !e.bounds.contains(&e.event.position)
+            || !self.in_tile_view(e.event.position, cx)
         {
             return;
         }
@@ -538,6 +539,7 @@ impl Workspace {
     pub(super) fn pin_over_tiles(&mut self, e: &DragMoveEvent<DraggedPin>, cx: &mut Context<Self>) {
         let at = e.event.position;
         if !e.bounds.contains(&at)
+            || !self.in_tile_view(at, cx)
             || self.sidebar.read(cx).favorite_drag.moved
             || self.sidebar.read(cx).favorite_drag.tile.is_some()
             || self.sidebar.read(cx).favorite_drag.pin.is_none()
@@ -552,16 +554,6 @@ impl Workspace {
             return;
         };
         if cells.iter().any(|cell| cell.contains(&at)) {
-            return;
-        }
-        let places = std::sync::Arc::clone(&self.active_view().read(cx).places);
-        if crate::settings::SettingsStore::global(cx)
-            .read(cx)
-            .settings
-            .tiles(&places)
-            .len()
-            >= crate::settings::FAVORITES_MAX
-        {
             return;
         }
         let dragged = e.drag(cx).path.clone();

@@ -7204,14 +7204,22 @@ sidebar.move_to_tiles:
   es: Mover a los mosaicos
   pt-BR: Mover para os blocos
   ja: タイルに移動
-sidebar.pinned_to_list:
-  en: "Tiles are full; added to the list below"
-  zh-TW: "方塊已滿，已加入下方清單"
-  zh-CN: "磁贴已满，已添加到下方列表"
-  de: Kacheln sind voll; zur Liste darunter hinzugefügt
-  es: Los mosaicos están llenos; agregado a la lista de abajo
-  pt-BR: Os blocos estão cheios; adicionado à lista abaixo
-  ja: タイルがいっぱいのため、下の一覧に追加しました
+sidebar.favorites_as_list:
+  en: Show favorites as a list
+  zh-TW: 以清單顯示最愛
+  zh-CN: 以列表显示收藏夹
+  de: Favoriten als Liste anzeigen
+  es: Mostrar favoritos como lista
+  pt-BR: Mostrar favoritos como lista
+  ja: お気に入りを一覧で表示
+sidebar.favorites_as_tiles:
+  en: Show favorites as tiles
+  zh-TW: 以圖示顯示最愛
+  zh-CN: 以图标显示收藏夹
+  de: Favoriten als Kacheln anzeigen
+  es: Mostrar favoritos como mosaicos
+  pt-BR: Mostrar favoritos como blocos
+  ja: お気に入りをタイルで表示
 sidebar.favorite_removed:
   en: "Removed from favorites"
   zh-TW: "已從最愛移除"

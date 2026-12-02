@@ -353,6 +353,15 @@ pub(crate) struct Sidebar {
     /// Height of the tile grid drawn last frame, with the "Move to the tiles" slot
     /// (`Workspace::keep_rows_under_tiles_still`).
     pub(super) grid_height: std::cell::Cell<Option<f32>>,
+    /// More rows of tiles than the grid shows: they scroll on their own, inside the places, with
+    /// their own scrollbar (`Sidebar::render_tile_grid`). Set as the grid is drawn.
+    pub(super) tiles_scroll: gpui::ScrollHandle,
+    pub(super) tiles_bar: crate::scrollbar::ScrollbarDrag,
+    pub(super) tiles_scrolling: std::cell::Cell<bool>,
+    /// The current folder's tile (its slot), drawn this frame, and the one last scrolled into the
+    /// grid's view: the grid follows it once each time it changes.
+    pub(super) here_tile: std::cell::Cell<Option<usize>>,
+    pub(super) tile_revealed: std::cell::Cell<Option<usize>>,
     /// A section heading was just clicked: its chevron turns and, expanding, its rows drop in.
     pub(super) section_cue: (Option<crate::settings::SidebarSection>, crate::motion::Cue),
     /// The Shelf row was just clicked: the same for its items.
@@ -411,6 +420,11 @@ impl Sidebar {
             tile_rows: std::cell::Cell::new(0),
             tiles_item: std::cell::Cell::new(0),
             grid_height: std::cell::Cell::new(None),
+            tiles_scroll: ScrollHandle::new(),
+            tiles_bar: crate::scrollbar::ScrollbarDrag::default(),
+            tiles_scrolling: std::cell::Cell::new(false),
+            here_tile: std::cell::Cell::new(None),
+            tile_revealed: std::cell::Cell::new(None),
             section_cue: (None, crate::motion::Cue::default()),
             shelf_cue: crate::motion::Cue::default(),
             frame_wanted: std::cell::Cell::new(false),
@@ -430,6 +444,7 @@ impl Sidebar {
 
     /// Scrolls the places so the cursor's row (drawn at `row` last frame) is in view.
     pub(super) fn reveal_row(&self, row: Bounds<Pixels>) {
+        let row = self.reveal_in_tiles(row);
         let scroll = &self.places_scroll;
         let view = scroll.bounds();
         let offset = scroll.offset();
@@ -527,6 +542,11 @@ impl Sidebar {
     /// How far the places are scrolled.
     pub(crate) fn places_offset(&self) -> Pixels {
         self.places_scroll.offset().y
+    }
+
+    /// How far the favorite tiles are scrolled inside their grid.
+    pub(crate) fn tiles_offset(&self) -> Pixels {
+        self.tiles_scroll.offset().y
     }
 
     /// How far the vertical tab list scrolls past what is shown, and how far it is scrolled.

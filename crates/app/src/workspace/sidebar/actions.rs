@@ -166,17 +166,9 @@ impl Workspace {
             }
             SidebarAction::TogglePin(path) => {
                 let places = Arc::clone(&self.active_view().read(cx).places);
-                let mut went = None;
                 SettingsStore::global(cx).update(cx, |s, cx| {
-                    s.update(|st| went = st.toggle_pin(&path, &places), cx);
+                    s.update(|st| st.toggle_pin(&path, &places), cx);
                 });
-                if went == Some(crate::settings::PinPlace::List) {
-                    crate::workspace::flash_pin(path);
-                    self.active_view().update(cx, |e, cx| {
-                        e.notice.text = Some(t!("sidebar.pinned_to_list").into_owned());
-                        cx.notify();
-                    });
-                }
             }
             SidebarAction::MoveToList(path) => {
                 let places = Arc::clone(&self.active_view().read(cx).places);
@@ -187,12 +179,7 @@ impl Workspace {
             SidebarAction::MoveToTiles(path) => {
                 let places = Arc::clone(&self.active_view().read(cx).places);
                 SettingsStore::global(cx).update(cx, |s, cx| {
-                    s.update(
-                        |st| {
-                            st.move_to_tiles(&path, &places);
-                        },
-                        cx,
-                    );
+                    s.update(|st| st.move_to_tiles(&path, &places), cx);
                 });
             }
             SidebarAction::HistoryJump {

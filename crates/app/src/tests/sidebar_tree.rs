@@ -406,6 +406,7 @@ fn following_the_folder_can_be_turned_off(cx: &mut TestAppContext) {
 #[gpui::test]
 fn the_tiles_stay_in_view_while_the_tree_follows(cx: &mut TestAppContext) {
     let (_ws, cx) = window_at(cx, fs(), r"C:\work\reports\2026");
+    show_tiles(cx);
     cx.update(|_, cx| {
         SettingsStore::global(cx).update(cx, |s, cx| {
             s.update(

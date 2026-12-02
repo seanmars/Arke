@@ -15,7 +15,7 @@ use super::{SidebarAction, SidebarRow, row};
 use crate::a11y::A11yExt as _;
 use crate::assets::Icon;
 use crate::explorer::kind_icon;
-use crate::settings::{FAVORITES_MAX, SettingsStore};
+use crate::settings::{FavoritesView, SettingsStore};
 use crate::shell::PlaceKind;
 use crate::theme::{self, UiFont as _};
 use crate::workspace::{Tab, Workspace};
@@ -226,8 +226,11 @@ impl Workspace {
             },
             SidebarAction::TogglePin(place.clone()),
         ));
-        let on_tiles = settings.tiles(places).iter().any(|p| p == path);
-        let in_list = settings.pinned.iter().any(|p| p == path);
+        // Drawn as rows, the tiles' favorites look like the list: no tiles to move to or from in
+        // the sidebar. Home still shows them apart.
+        let split = settings.favorites_view == FavoritesView::Tiles || at == MenuFor::HomeFavorite;
+        let on_tiles = split && settings.tiles(places).iter().any(|p| p == path);
+        let in_list = split && settings.pinned.iter().any(|p| p == path);
         if on_tiles && favorite {
             items.push(row(
                 // Home shows the tiles only: there is no list below them there.
@@ -238,7 +241,7 @@ impl Workspace {
                 },
                 SidebarAction::MoveToList(place.clone()),
             ));
-        } else if in_list && top && settings.tiles(places).len() < FAVORITES_MAX {
+        } else if in_list && top {
             items.push(row(
                 t!("sidebar.move_to_tiles"),
                 SidebarAction::MoveToTiles(place.clone()),

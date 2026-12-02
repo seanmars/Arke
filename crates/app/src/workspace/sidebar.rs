@@ -29,6 +29,7 @@ use super::{Tab, Workspace};
 use crate::assets::Icon;
 use crate::explorer::drop_policy::Target as DropTarget;
 use crate::explorer::{Added, DropPlace, Explorer, TakesDrops as _};
+use crate::place_names::display_name;
 use crate::redraw::Stores;
 use crate::settings::SidebarSection;
 use crate::shell::{KnownFolder, PlaceKind};
@@ -640,14 +641,6 @@ pub(super) enum SidebarEvent {
 }
 
 impl gpui::EventEmitter<SidebarEvent> for Sidebar {}
-
-/// Display name: the folder name, or the full path for a drive root (C:\).
-pub(super) fn display_name(path: &Path) -> String {
-    path.file_name().map_or_else(
-        || path.display().to_string(),
-        |n| n.to_string_lossy().into_owned(),
-    )
-}
 
 /// Name of a history entry: its folder's name, or the page's title.
 pub(super) fn location_name(loc: &arke_core::Location) -> String {

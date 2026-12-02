@@ -1,4 +1,5 @@
 //! Taskbar jump list: favorite and recent folders that open in Arke, plus a "New window" task.
+//! The favorites go by the names the app gives them; the recent folders by their own.
 //!
 //! Uses `ICustomDestinationList`; Windows stores the list in the Recent folder, no registry
 //! writes. Each entry is a shortcut to arke.exe with the folder as argument. Entries the user
@@ -8,12 +9,13 @@ use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 
 use arke_core::wide;
-use windows::Win32::Storage::EnhancedStorage::PKEY_Title;
+use windows::Win32::Foundation::VARIANT_TRUE;
+use windows::Win32::Storage::EnhancedStorage::{PKEY_AppUserModel_IsDestListSeparator, PKEY_Title};
 use windows::Win32::System::Com::StructuredStorage::{
     PROPVARIANT, PROPVARIANT_0, PROPVARIANT_0_0, PROPVARIANT_0_0_0,
 };
 use windows::Win32::System::Com::{CLSCTX_INPROC_SERVER, CoCreateInstance, CoTaskMemAlloc};
-use windows::Win32::System::Variant::VT_LPWSTR;
+use windows::Win32::System::Variant::{VT_BOOL, VT_LPWSTR};
 use windows::Win32::UI::Shell::Common::{IObjectArray, IObjectCollection};
 use windows::Win32::UI::Shell::PropertiesSystem::IPropertyStore;
 use windows::Win32::UI::Shell::{
@@ -21,8 +23,9 @@ use windows::Win32::UI::Shell::{
 };
 use windows::core::{Interface, PCWSTR, PWSTR};
 
-/// Max entries per category; Windows shows only about ten by default anyway.
-const MAX_PER_CATEGORY: usize = 8;
+/// Max recent folders; Windows shows only about ten by default anyway. The favorites all go in:
+/// the user chose each one, and Windows leaves out what doesn't fit.
+const RECENT_MAX: usize = 8;
 
 /// Shortcut arguments: the quoted folder path.
 fn args_for(folder: &Path) -> String {
@@ -136,9 +139,60 @@ pub struct Labels<'a> {
     pub new_window_args: &'a str,
 }
 
-/// Replaces the jump list. Call from a background thread; initializes COM.
+/// A line between tasks, for the favorites put there ([`update`]).
+///
+/// # Safety
+/// COM must be initialized on this thread.
+unsafe fn separator() -> Option<IShellLinkW> {
+    // SAFETY: COM is initialized per the contract.
+    let link: IShellLinkW =
+        unsafe { CoCreateInstance(&ShellLink, None, CLSCTX_INPROC_SERVER) }.ok()?;
+    let store: IPropertyStore = link.cast().ok()?;
+    let value = PROPVARIANT {
+        Anonymous: PROPVARIANT_0 {
+            Anonymous: std::mem::ManuallyDrop::new(PROPVARIANT_0_0 {
+                vt: VT_BOOL,
+                wReserved1: 0,
+                wReserved2: 0,
+                wReserved3: 0,
+                Anonymous: PROPVARIANT_0_0_0 {
+                    boolVal: VARIANT_TRUE,
+                },
+            }),
+        },
+    };
+    let key = PKEY_AppUserModel_IsDestListSeparator;
+    // SAFETY: a COM call on the link's property store; key and value outlive it.
+    unsafe { store.SetValue(&raw const key, &raw const value) }.ok()?;
+    // SAFETY: a COM call on the link's property store.
+    unsafe { store.Commit() }.ok()?;
+    Some(link)
+}
+
+/// The links as the array a category or the tasks are given.
+///
+/// # Safety
+/// COM must be initialized on this thread.
+unsafe fn collection(links: &[IShellLinkW]) -> windows::core::Result<IObjectArray> {
+    // SAFETY: COM is initialized per the contract.
+    let col: IObjectCollection =
+        unsafe { CoCreateInstance(&EnumerableObjectCollection, None, CLSCTX_INPROC_SERVER) }?;
+    for link in links {
+        // Ignored: the entry is left out; the rest of the list still goes in.
+        // SAFETY: a COM call on the collection made above.
+        let _ = unsafe { col.AddObject(link) };
+    }
+    col.cast()
+}
+
+/// Replaces the jump list with the favorites (folder and name, in order) and the recent folders.
+/// Call from a background thread; initializes COM.
+///
+/// With "Show recently opened items in Start, Jump Lists and File Explorer" turned off, Windows
+/// refuses every category, but still shows the tasks: the favorites then go above the "New
+/// window" task, apart from it by a line, and the recent folders stay out as the user asked.
 pub fn update(
-    pinned: &[PathBuf],
+    favorites: &[(PathBuf, String)],
     recent: &[PathBuf],
     labels: &Labels<'_>,
 ) -> Result<(), crate::error::PlatformError> {
@@ -155,61 +209,66 @@ pub fn update(
     let removed: IObjectArray = unsafe { list.BeginList(&raw mut slots) }?;
     // SAFETY: as above.
     let skip = unsafe { removed_args(&removed) };
-    let category = |items: &[PathBuf], exclude: &[PathBuf]| -> Option<IObjectArray> {
-        // SAFETY: as above.
-        let col: IObjectCollection =
-            unsafe { CoCreateInstance(&EnumerableObjectCollection, None, CLSCTX_INPROC_SERVER) }
-                .ok()?;
-        let mut added = 0;
-        for folder in items {
-            if added >= MAX_PER_CATEGORY {
-                break;
-            }
-            let args = args_for(folder);
-            if skip.contains(&args) || exclude.contains(folder) {
-                continue;
-            }
-            let tip = folder.display().to_string();
-            // SAFETY: as above.
-            let made = unsafe { link(&exe, &args, &title_for(folder), &tip, folder_icon) };
-            if let Some(link) = made {
-                // Ignored: the entry is left out; the rest of the list still goes in.
+    let links = |items: Vec<(&Path, String)>, max: usize| -> Vec<IShellLinkW> {
+        items
+            .into_iter()
+            .filter(|(folder, _)| !skip.contains(&args_for(folder)))
+            .filter_map(|(folder, title)| {
+                let args = args_for(folder);
+                let tip = folder.display().to_string();
                 // SAFETY: as above.
-                let _ = unsafe { col.AddObject(&link) };
-                added += 1;
-            }
-        }
-        (added > 0).then(|| col.cast().ok()).flatten()
+                unsafe { link(&exe, &args, &title, &tip, folder_icon) }
+            })
+            .take(max)
+            .collect()
     };
-    if let Some(arr) = category(pinned, &[]) {
-        let name = wide(labels.favorites);
+    let append = |name: &str, items: &[IShellLinkW]| -> bool {
+        if items.is_empty() {
+            return true;
+        }
+        // SAFETY: as above.
+        let Ok(arr) = (unsafe { collection(items) }) else {
+            return false;
+        };
+        let name = wide(name);
         // A removed entry makes the whole category fail. They are skipped above; if it
         // still fails, the category is left out.
         // SAFETY: as above; name outlives the call.
-        let _ = unsafe { list.AppendCategory(PCWSTR(name.as_ptr()), &arr) };
-    }
-    if let Some(arr) = category(recent, pinned) {
-        let name = wide(labels.recent);
+        unsafe { list.AppendCategory(PCWSTR(name.as_ptr()), &arr) }.is_ok()
+    };
+    let favorite_links = links(
+        favorites
+            .iter()
+            .map(|(folder, name)| (folder.as_path(), name.clone()))
+            .collect(),
+        usize::MAX,
+    );
+    let mut tasks = Vec::new();
+    if append(labels.favorites, &favorite_links) {
+        let recent_links = links(
+            recent
+                .iter()
+                .filter(|folder| !favorites.iter().any(|(favorite, _)| favorite == *folder))
+                .map(|folder| (folder.as_path(), title_for(folder)))
+                .collect(),
+            RECENT_MAX,
+        );
         // Ignored: as above, a category that fails is left out.
-        // SAFETY: as above; name outlives the call.
-        let _ = unsafe { list.AppendCategory(PCWSTR(name.as_ptr()), &arr) };
+        let _ = append(labels.recent, &recent_links);
+    } else {
+        log::info!("jump list categories refused (recent items off): favorites go in the tasks");
+        tasks.extend(favorite_links);
+        // SAFETY: as above.
+        tasks.extend(unsafe { separator() });
     }
     // Task: new window (handed to the running instance when Arke stays resident), a window
     // even in single window mode.
-    // SAFETY: as above.
-    let tasks: IObjectCollection =
-        unsafe { CoCreateInstance(&EnumerableObjectCollection, None, CLSCTX_INPROC_SERVER) }?;
     let exe_icon = exe.display().to_string();
     let title = labels.new_window;
-    let args = labels.new_window_args;
     // SAFETY: as above.
-    let made = unsafe { link(&exe, args, title, title, (&exe_icon, 0)) };
-    if let Some(new_window) = made {
-        // Ignored: the list goes in without the task.
-        // SAFETY: as above.
-        let _ = unsafe { tasks.AddObject(&new_window) };
-    }
-    let tasks: IObjectArray = tasks.cast()?;
+    tasks.extend(unsafe { link(&exe, labels.new_window_args, title, title, (&exe_icon, 0)) });
+    // SAFETY: as above.
+    let tasks = unsafe { collection(&tasks) }?;
     // Ignored: the list goes in without its tasks.
     // SAFETY: as above.
     let _ = unsafe { list.AddUserTasks(&tasks) };
@@ -262,5 +321,12 @@ mod tests {
             )
         };
         assert!(made.is_some());
+    }
+
+    #[test]
+    fn makes_a_separator() {
+        let _com = crate::windows::fileops::Com::init().unwrap();
+        // SAFETY: COM is initialized above.
+        assert!(unsafe { separator() }.is_some());
     }
 }

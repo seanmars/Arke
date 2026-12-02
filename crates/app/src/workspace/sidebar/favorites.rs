@@ -19,6 +19,7 @@ use crate::assets::Icon;
 use crate::components::{IconButton, IconButtonSize};
 use crate::explorer::drop_policy::{Role, Target as DropTarget};
 use crate::explorer::{Added, DropPlace, Edges, Look, TakesDrops as _};
+use crate::place_names::favorite_default;
 use crate::settings::{FavoritesView, PinSlot, SettingsStore, SidebarSection};
 use crate::shell::Place;
 use crate::text_input::{InputEvent, TextInput};
@@ -258,11 +259,7 @@ impl Sidebar {
             listed
                 .iter()
                 .map(|path| {
-                    let label = settings
-                        .favorite_names
-                        .get(&crate::place_names::key(path))
-                        .cloned()
-                        .unwrap_or_else(|| favorite_default(&settings.place_names, places, path));
+                    let label = settings.favorite_label(path, places);
                     let icon = places
                         .iter()
                         .find(|p| p.path == *path)
@@ -549,15 +546,6 @@ impl Sidebar {
     }
 }
 
-/// What a favorite on the tiles is called without a name of its own: the place's name (a mapped
-/// drive's custom one included), or the folder's.
-fn favorite_default(names: &crate::place_names::Names, places: &[Place], path: &Path) -> String {
-    places.iter().find(|p| p.path == path).map_or_else(
-        || display_name(path),
-        |p| crate::place_names::place_label(names, p),
-    )
-}
-
 /// A favorite being renamed in place, and the box it is typed in.
 pub(in crate::workspace) struct FavoriteRename {
     path: PathBuf,
@@ -586,12 +574,7 @@ fn tiles_of(
         .tiles(places)
         .into_iter()
         .map(|path| {
-            // A name the user gave the favorite (#259) comes first.
-            let label = settings
-                .favorite_names
-                .get(&crate::place_names::key(&path))
-                .cloned()
-                .unwrap_or_else(|| favorite_default(&settings.place_names, places, &path));
+            let label = settings.favorite_label(&path, places);
             let icon = match places.iter().find(|p| p.path == path) {
                 Some(p) => place_icon(p.kind),
                 // Neither a known folder nor a listed drive: drive roots (e.g. an unplugged USB

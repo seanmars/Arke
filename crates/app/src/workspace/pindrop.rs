@@ -363,7 +363,7 @@ impl Workspace {
         cx: &mut Context<Self>,
     ) {
         let (pos, b) = (e.event.position, e.bounds);
-        if !b.contains(&pos) {
+        if !b.contains(&pos) || (area == PinArea::Tiles && !self.in_tile_view(pos, cx)) {
             return;
         }
         let slot = if e.drag(cx).adds(self, cx) {
@@ -405,7 +405,8 @@ impl Workspace {
     /// A drag moved over the tile grid or away from it: the grid shows the "Add to favorites" slot
     /// while something that can be added is over it.
     pub(super) fn tiles_hover<T: PinDrag>(&mut self, e: &DragMoveEvent<T>, cx: &mut Context<Self>) {
-        let inside = e.bounds.contains(&e.event.position);
+        let inside =
+            e.bounds.contains(&e.event.position) && self.in_tile_view(e.event.position, cx);
         if inside {
             self.check_hover(e, cx);
         }

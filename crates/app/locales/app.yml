@@ -7220,14 +7220,6 @@ sidebar.favorites_as_tiles:
   es: Mostrar favoritos como mosaicos
   pt-BR: Mostrar favoritos como blocos
   ja: お気に入りをタイルで表示
-sidebar.pinned_to_list:
-  en: "Tiles are full; added to the list below"
-  zh-TW: "方塊已滿，已加入下方清單"
-  zh-CN: "磁贴已满，已添加到下方列表"
-  de: Kacheln sind voll; zur Liste darunter hinzugefügt
-  es: Los mosaicos están llenos; agregado a la lista de abajo
-  pt-BR: Os blocos estão cheios; adicionado à lista abaixo
-  ja: タイルがいっぱいのため、下の一覧に追加しました
 sidebar.favorite_removed:
   en: "Removed from favorites"
   zh-TW: "已從最愛移除"

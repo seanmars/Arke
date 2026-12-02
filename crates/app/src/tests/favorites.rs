@@ -1310,3 +1310,125 @@ fn tiles_drawn_as_rows_have_no_move_rows_in_the_menu(cx: &mut TestAppContext) {
     assert!(!labels(&ws, cx, "c").contains(&to_tiles));
     assert!(!labels(&ws, cx, "a").contains(&to_list));
 }
+
+/// Thirty favorites, named `f0` to `f29`: more rows of tiles than the grid shows.
+fn many_favorites() -> Vec<PathBuf> {
+    (0..30).map(|n| p(&format!("f{n}"))).collect()
+}
+
+/// How many tiles share the first row.
+fn tiles_a_row(cx: &mut VisualTestContext, count: usize) -> usize {
+    let top = bounds(cx, "tile-slot-0").top();
+    (0..count)
+        .take_while(|ix| near(bounds(cx, &format!("tile-slot-{ix}")).top(), top))
+        .count()
+}
+
+/// Favorites have no limit: past four rows, the grid shows four and scrolls the rest on its own.
+/// A wheel over it scrolls the tiles until their end, and only then the places around them.
+#[gpui::test]
+fn many_favorites_scroll_inside_their_grid(cx: &mut TestAppContext) {
+    use gpui::{ScrollDelta, ScrollEvent};
+    let (ws, cx) = window(cx);
+    change(cx, |st| st.favorites = Some(vec![p("a"), p("b"), p("c")]));
+    refresh(cx);
+    assert!(drawn(cx, "pin-tiles"));
+    assert!(
+        !drawn(cx, "pin-tiles-view"),
+        "a few tiles: no view of their own"
+    );
+
+    change(cx, |st| st.favorites = Some(many_favorites()));
+    cx.simulate_resize(gpui::size(px(1200.), px(600.)));
+    refresh(cx);
+    let view = bounds(cx, "pin-tiles-view");
+    let per_row = tiles_a_row(cx, 30);
+    assert!(near(view.top(), bounds(cx, "tile-slot-0").top()));
+    assert!(
+        near(
+            view.bottom(),
+            bounds(cx, &format!("tile-slot-{}", 3 * per_row)).bottom()
+        ),
+        "four rows show"
+    );
+    assert!(
+        bounds(cx, "tile-slot-29").top() >= view.bottom(),
+        "the last tiles are below the view"
+    );
+    let overflow = ws.update(cx, |ws, cx| ws.sidebar().read(cx).places_overflow());
+    assert!(overflow > px(0.), "the places scroll too");
+
+    let wheel = |cx: &mut VisualTestContext, dy: f32| {
+        cx.simulate_event(ScrollEvent {
+            position: view.center(),
+            delta: ScrollDelta::Pixels(point(px(0.), px(dy))),
+            ..ScrollEvent::default()
+        });
+        cx.run_until_parked();
+        refresh(cx);
+        ws.update(cx, |ws, cx| {
+            let sidebar = ws.sidebar().read(cx);
+            (sidebar.tiles_offset(), sidebar.places_offset())
+        })
+    };
+    let (tiles, places) = wheel(cx, -40.);
+    assert!(tiles < px(-1.), "the tiles scroll");
+    assert_eq!(places, px(0.), "the places stay");
+    let (tiles, places) = wheel(cx, -5000.);
+    assert_eq!(places, px(0.), "the tiles take all of it, to their end");
+    let (at_end, places) = wheel(cx, -40.);
+    assert_eq!(at_end, tiles, "at their end, the tiles stay");
+    assert!(places < px(-1.), "and the places scroll");
+}
+
+/// The current folder's tile, scrolled out of the grid's view, comes into it, so its highlight
+/// shows.
+#[gpui::test]
+fn the_current_folders_tile_scrolls_into_the_grid(cx: &mut TestAppContext) {
+    let (ws, cx) = window(cx);
+    let mut favorites = many_favorites();
+    favorites[29] = p("d");
+    change(cx, move |st| st.favorites = Some(favorites));
+    refresh(cx);
+    assert!(bounds(cx, "tile-slot-29").top() >= bounds(cx, "pin-tiles-view").bottom());
+
+    let view = ws.update(cx, |ws, _| ws.active_view().clone());
+    view.update(cx, |v, cx| v.navigate(p("d"), NavKind::New, cx));
+    wait_until(cx, &view, "d", loaded(r"C:\w\d"));
+    refresh(cx);
+    let grid = bounds(cx, "pin-tiles-view");
+    let tile = bounds(cx, "tile-slot-29");
+    assert!(
+        tile.top() >= grid.top() - px(0.5) && tile.bottom() <= grid.bottom() + px(0.5),
+        "{tile:?} in {grid:?}"
+    );
+}
+
+/// A list entry dragged over the list, where tiles scrolled out of the grid's view would be laid
+/// out: the list takes it, not a tile no one sees.
+#[gpui::test]
+fn tiles_scrolled_out_of_view_take_no_drag(cx: &mut TestAppContext) {
+    let (_ws, cx) = window(cx);
+    change(cx, |st| {
+        st.favorites = Some(many_favorites());
+        st.pinned = vec![p("b"), p("c"), p("d")];
+    });
+    refresh(cx);
+    let view = bounds(cx, "pin-tiles-view");
+    let row = bounds(cx, "pin-row-0");
+    // A tile out of the view, laid out where the row picked up is: there, the row itself does
+    // nothing with it, so only that tile could.
+    let under = (0..30)
+        .map(|ix| bounds(cx, &format!("tile-slot-{ix}")))
+        .find(|tile| tile.top() >= view.bottom() && tile.intersects(&row))
+        .expect("a hidden tile lies under the first row");
+    let at = under.intersect(&row).center();
+    pick_up(cx, row);
+    cx.simulate_mouse_move(at, Some(MouseButton::Left), Modifiers::none());
+    refresh(cx);
+    let settings = current(cx);
+    assert_eq!(settings.pinned, vec![p("b"), p("c"), p("d")]);
+    assert_eq!(settings.favorites, Some(many_favorites()));
+    cx.simulate_mouse_up(at, MouseButton::Left, Modifiers::none());
+    cx.run_until_parked();
+}

@@ -236,14 +236,6 @@ impl Tab {
     }
 }
 
-thread_local! {
-    /// Folder just pinned to the list (tiles were full) and its serial, so the sidebar row flashes
-    /// and shows where it went.
-    static PIN_FLASH: std::cell::RefCell<Option<(PathBuf, u32)>> =
-        const { std::cell::RefCell::new(None) };
-    static PIN_FLASH_SERIAL: std::cell::Cell<u32> = const { std::cell::Cell::new(0) };
-}
-
 /// Orders the marks "Open folders in Arke" leaves on the tabs it opens early (#285), across windows:
 /// a late File Explorer window uses the newest. A count, not a clock.
 static EARLY_MARKS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
@@ -251,25 +243,6 @@ static EARLY_MARKS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64:
 /// The next (newest) early-takeover mark.
 fn next_early_mark() -> u64 {
     EARLY_MARKS.fetch_add(1, std::sync::atomic::Ordering::Relaxed) + 1
-}
-
-/// Flashes this sidebar list row, e.g. after pinning overflowed from the tiles into the list.
-pub(crate) fn flash_pin(path: PathBuf) {
-    let serial = PIN_FLASH_SERIAL.with(|s| {
-        s.set(s.get().wrapping_add(1));
-        s.get()
-    });
-    PIN_FLASH.with(|f| *f.borrow_mut() = Some((path, serial)));
-}
-
-/// Animation serial if this row should flash.
-pub(crate) fn pin_flash(path: &Path) -> Option<u32> {
-    PIN_FLASH.with(|f| {
-        f.borrow()
-            .as_ref()
-            .filter(|(p, _)| p == path)
-            .map(|(_, serial)| *serial)
-    })
 }
 
 /// Where the item at `ix` ends up after moving an item from `from` to `to`.

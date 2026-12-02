@@ -41,9 +41,7 @@ use crate::explorer::{
 };
 use crate::place_names::{display_name, favorite_default, share_label};
 use crate::redraw::Stores;
-use crate::settings::{
-    FAVORITES_MAX, FavoritesView, PinSlot, Settings, SettingsStore, SidebarSection,
-};
+use crate::settings::{FavoritesView, PinSlot, Settings, SettingsStore, SidebarSection};
 use crate::shell::{KnownFolder, Place, PlaceKind};
 use crate::splitter::{DragEnd, Splitter};
 use crate::text_input::{InputEvent, TextInput};
@@ -449,6 +447,38 @@ pub(super) const TILE_LIFT: f32 = 1.1;
 /// A favorite tile's height: the large ones (three a row) are taller.
 pub(super) fn tile_height(large: bool) -> Pixels {
     theme::scaled_px(if large { 56. } else { 48. })
+}
+
+/// The most rows of favorite tiles the grid shows (twelve tiles, three a row, as many as it held
+/// before it had no limit): more rows scroll inside it.
+pub(super) const TILE_ROWS_SHOWN: usize = 4;
+
+/// Height of `rows` rows of tiles, with the gaps between them.
+fn tile_rows_height(rows: usize, large: bool) -> f32 {
+    if rows == 0 {
+        return 0.;
+    }
+    let rows = rows as f32;
+    rows * f32::from(tile_height(large)) + (rows - 1.) * f32::from(theme::s_4())
+}
+
+/// The scroll offset (zero or less) that brings the part of a list from `top` to `bottom` (in
+/// its unscrolled terms) into a view `view_h` high, scrolled to `offset` now: the least move.
+/// `None` when that part shows already.
+pub(super) fn reveal_offset(offset: f32, top: f32, bottom: f32, view_h: f32) -> Option<f32> {
+    if top < -offset {
+        Some(-top)
+    } else if bottom > view_h - offset {
+        Some(view_h - bottom)
+    } else {
+        None
+    }
+}
+
+/// Whether a wheel turn `dy` (down is negative) still moves a list scrolled to `offset` at most
+/// `max` down: else the list around it scrolls instead.
+fn wheel_scrolls(offset: f32, dy: f32, max: f32) -> bool {
+    (dy < 0. && offset > -max + 0.5) || (dy > 0. && offset < -0.5)
 }
 
 /// A favorite tile's icon size: the large ones have the larger icon.
@@ -962,6 +992,15 @@ pub(crate) struct Sidebar {
     /// Height of the tile grid drawn last frame, with the "Move to the tiles" slot
     /// (`Workspace::keep_rows_under_tiles_still`).
     pub(super) grid_height: std::cell::Cell<Option<f32>>,
+    /// More rows of tiles than the grid shows: they scroll on their own, inside the places, with
+    /// their own scrollbar (`Sidebar::render_tile_grid`). Set as the grid is drawn.
+    pub(super) tiles_scroll: gpui::ScrollHandle,
+    pub(super) tiles_bar: crate::scrollbar::ScrollbarDrag,
+    pub(super) tiles_scrolling: std::cell::Cell<bool>,
+    /// The current folder's tile (its slot), drawn this frame, and the one last scrolled into the
+    /// grid's view: the grid follows it once each time it changes.
+    pub(super) here_tile: std::cell::Cell<Option<usize>>,
+    pub(super) tile_revealed: std::cell::Cell<Option<usize>>,
     /// A section heading was just clicked: its chevron turns and, expanding, its rows drop in.
     pub(super) section_cue: (Option<crate::settings::SidebarSection>, crate::motion::Cue),
     /// The Shelf row was just clicked: the same for its items.
@@ -1020,6 +1059,11 @@ impl Sidebar {
             tile_rows: std::cell::Cell::new(0),
             tiles_item: std::cell::Cell::new(0),
             grid_height: std::cell::Cell::new(None),
+            tiles_scroll: ScrollHandle::new(),
+            tiles_bar: crate::scrollbar::ScrollbarDrag::default(),
+            tiles_scrolling: std::cell::Cell::new(false),
+            here_tile: std::cell::Cell::new(None),
+            tile_revealed: std::cell::Cell::new(None),
             section_cue: (None, crate::motion::Cue::default()),
             shelf_cue: crate::motion::Cue::default(),
             frame_wanted: std::cell::Cell::new(false),
@@ -1044,12 +1088,7 @@ impl Sidebar {
     /// (the "Move to the tiles" slot opening a row while a list entry is dragged, a tile coming or
     /// going) scrolls with it, so the rows in view stay where they are, under the pointer.
     pub(super) fn keep_rows_under_tiles_still(&self, rows: usize, large: bool) {
-        let height = if rows == 0 {
-            0.
-        } else {
-            let rows = rows as f32;
-            rows * f32::from(tile_height(large)) + (rows - 1.) * f32::from(theme::s_4())
-        };
+        let height = tile_rows_height(rows, large);
         let Some(was) = self.grid_height.replace(Some(height)) else {
             return;
         };
@@ -1212,6 +1251,7 @@ impl Sidebar {
 
     /// Scrolls the places so the cursor's row (drawn at `row` last frame) is in view.
     pub(super) fn reveal_row(&self, row: Bounds<Pixels>) {
+        let row = self.reveal_in_tiles(row);
         let scroll = &self.places_scroll;
         let view = scroll.bounds();
         let offset = scroll.offset();
@@ -1226,6 +1266,39 @@ impl Sidebar {
             .min(Pixels::ZERO)
             .max(-scroll.max_offset().y);
         scroll.set_offset(gpui::point(offset.x, y));
+    }
+
+    /// A tile scrolled out of the grid's own view (more rows than it shows) scrolls into it first.
+    /// Returns where the row is then, for the places to scroll to.
+    fn reveal_in_tiles(&self, row: Bounds<Pixels>) -> Bounds<Pixels> {
+        if !self.tiles_scrolling.get() {
+            return row;
+        }
+        let grid = &self.tiles_scroll;
+        let view = grid.bounds();
+        let offset = grid.offset();
+        let content_top = view.top() + offset.y;
+        let content_bottom = content_top + view.size.height + grid.max_offset().y;
+        let in_grid = row.left() >= view.left()
+            && row.right() <= view.right()
+            && row.top() >= content_top
+            && row.bottom() <= content_bottom;
+        if !in_grid {
+            return row;
+        }
+        let Some(y) = reveal_offset(
+            f32::from(offset.y),
+            f32::from(row.top() - content_top),
+            f32::from(row.bottom() - content_top),
+            f32::from(view.size.height),
+        ) else {
+            return row;
+        };
+        grid.set_offset(gpui::point(offset.x, px(y)));
+        Bounds::new(
+            gpui::point(row.left(), row.top() + px(y) - offset.y),
+            row.size,
+        )
     }
 
     /// The row under the cursor, if it is still drawn.
@@ -2115,7 +2188,8 @@ impl Sidebar {
     }
 
     /// The favorite tiles' grid, under the Favorites heading. A folder or tab over it washes it
-    /// over, and an "Add to favorites" slot follows the last tile (`workspace/pindrop.rs`).
+    /// over, and an "Add to favorites" slot follows the last tile (`workspace/pindrop.rs`). Past
+    /// [`TILE_ROWS_SHOWN`] rows, the grid scrolls on its own.
     fn render_tile_grid(
         &self,
         tiles: Vec<AnyElement>,
@@ -2125,10 +2199,87 @@ impl Sidebar {
     ) -> AnyElement {
         let add_slot = self.render_add_favorite_slot(tile_count, tiles.len(), layout, cx);
         let tile_rows = tiles.len().div_ceil(layout.per_row());
-        self.tile_rows.set(tile_rows);
         let slot_row = add_slot.as_ref().is_some_and(|(_, own_row)| *own_row);
-        self.keep_rows_under_tiles_still(tile_rows + usize::from(slot_row), layout.large());
+        let rows = tile_rows + usize::from(slot_row);
+        let scrolls = rows > TILE_ROWS_SHOWN;
+        self.tiles_scrolling.set(scrolls);
+        // The rows in view: what snapping the places to a whole row goes by.
+        self.tile_rows
+            .set(if scrolls { TILE_ROWS_SHOWN } else { tile_rows });
+        self.keep_rows_under_tiles_still(rows.min(TILE_ROWS_SHOWN), layout.large());
         let add_slot = add_slot.map(|(slot, _)| slot);
+        let grid = self.tile_grid(tiles, add_slot, tile_count, layout, cx);
+        if !scrolls {
+            return grid;
+        }
+        self.reveal_here_tile(layout);
+        let scroll = self.tiles_scroll.clone();
+        let wheel = scroll.clone();
+        div()
+            .id("pin-tiles-view")
+            .debug_selector(|| "pin-tiles-view".to_owned())
+            .relative()
+            .h(px(tile_rows_height(TILE_ROWS_SHOWN, layout.large())))
+            .child(
+                div()
+                    .id("pin-tiles-scroll")
+                    .size_full()
+                    .overflow_y_scroll()
+                    .track_scroll(&scroll)
+                    // Runs after the grid scrolled: while it still could, the places around it
+                    // don't scroll too; at its end, they take the wheel.
+                    .on_scroll(move |e, window, cx| {
+                        let dy = e.delta.pixel_delta(window.line_height()).y;
+                        let before = f32::from(wheel.offset().y - dy);
+                        if wheel_scrolls(before, f32::from(dy), f32::from(wheel.max_offset().y)) {
+                            cx.stop_propagation();
+                        }
+                    })
+                    .child(grid),
+            )
+            // In the gutter beside the places, like theirs: not over the tiles' right edge.
+            .child(
+                crate::scrollbar::scrollbar(scroll, Rc::clone(&self.tiles_bar))
+                    .right(px(2.) - theme::s_8()),
+            )
+            .into_any_element()
+    }
+
+    /// The current folder's tile became another: the grid scrolls it into view, once, so the
+    /// highlight travels to a tile that shows.
+    fn reveal_here_tile(&self, layout: TileLayout) {
+        let here = self.here_tile.get();
+        if self.tile_revealed.replace(here) == here {
+            return;
+        }
+        let Some(ix) = here else {
+            return;
+        };
+        let height = f32::from(tile_height(layout.large()));
+        let top = (ix / layout.per_row()) as f32 * (height + f32::from(theme::s_4()));
+        let bottom = top + height;
+        let scroll = &self.tiles_scroll;
+        let view_h = tile_rows_height(TILE_ROWS_SHOWN, layout.large());
+        if let Some(y) = reveal_offset(f32::from(scroll.offset().y), top, bottom, view_h) {
+            scroll.set_offset(gpui::point(scroll.offset().x, px(y)));
+        }
+    }
+
+    /// Whether `at` is where the tiles show: inside the grid's view when it scrolls. A tile
+    /// scrolled out of it still reports its bounds to a drag, there under the heading or the list.
+    pub(super) fn in_tile_view(&self, at: Point<Pixels>) -> bool {
+        !self.tiles_scrolling.get() || self.tiles_scroll.bounds().contains(&at)
+    }
+
+    /// The grid itself, all its rows.
+    fn tile_grid(
+        &self,
+        tiles: Vec<AnyElement>,
+        add_slot: Option<AnyElement>,
+        tile_count: usize,
+        layout: TileLayout,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
         div()
             .id("pin-tiles")
             .debug_selector(|| "pin-tiles".to_owned())
@@ -2365,17 +2516,7 @@ impl Sidebar {
                     this.drop_pin_on_tile_row(dragged, ix, cx);
                 }
             }));
-        match crate::workspace::pin_flash(path) {
-            // Just pinned here: background fades out from the accent color.
-            Some(serial) => row
-                .with_animation(
-                    ("pin-flash", serial as usize),
-                    gpui::Animation::new(crate::motion::FLASH),
-                    |el, t| el.bg(theme::blend(theme::signal_wash(), theme::clear(), t)),
-                )
-                .into_any_element(),
-            None => row.into_any_element(),
-        }
+        row.into_any_element()
     }
 
     /// While a tile is dragged: a block under the Favorites heading, where it goes into the list.
@@ -2486,6 +2627,8 @@ impl Sidebar {
         self.fav_here.set(at_favorite);
         // Slots count every favorite, tiles or rows: drops and the saved order use them.
         let tile_count = favorites.len();
+        self.here_tile
+            .set(current.and_then(|here| favorites.iter().position(|(p, ..)| p.as_path() == here)));
         let layout = self.tile_layout(tile_count);
         let mut tiles: Vec<AnyElement> = Vec::new();
         let mut tile_entries: Vec<(PathBuf, String, Option<Icon>)> = Vec::new();
@@ -2855,6 +2998,11 @@ impl Sidebar {
     /// How far the places are scrolled.
     pub(crate) fn places_offset(&self) -> Pixels {
         self.places_scroll.offset().y
+    }
+
+    /// How far the favorite tiles are scrolled inside their grid.
+    pub(crate) fn tiles_offset(&self) -> Pixels {
+        self.tiles_scroll.offset().y
     }
 
     /// How far the vertical tab list scrolls past what is shown, and how far it is scrolled.
@@ -3750,6 +3898,11 @@ impl Workspace {
             .collect()
     }
 
+    /// Whether `at` is where the sidebar's tiles show (`Sidebar::in_tile_view`).
+    pub(super) fn in_tile_view(&self, at: Point<Pixels>, cx: &App) -> bool {
+        self.sidebar.read(cx).in_tile_view(at)
+    }
+
     /// The menu of a favorite in the sidebar, on a tile or in the list.
     pub(super) fn favorite_menu(&self, path: &Path, cx: &mut Context<Self>) -> Vec<SidebarRow> {
         self.folder_menu(path, MenuFor::Favorite, cx)
@@ -3806,7 +3959,7 @@ impl Workspace {
                 },
                 SidebarAction::MoveToList(place.clone()),
             ));
-        } else if in_list && top && settings.tiles(places).len() < FAVORITES_MAX {
+        } else if in_list && top {
             items.push(row(
                 t!("sidebar.move_to_tiles"),
                 SidebarAction::MoveToTiles(place.clone()),
@@ -4748,17 +4901,9 @@ impl Workspace {
             }
             SidebarAction::TogglePin(path) => {
                 let places = Arc::clone(&self.active_view().read(cx).places);
-                let mut went = None;
                 SettingsStore::global(cx).update(cx, |s, cx| {
-                    s.update(|st| went = st.toggle_pin(&path, &places), cx);
+                    s.update(|st| st.toggle_pin(&path, &places), cx);
                 });
-                if went == Some(crate::settings::PinPlace::List) {
-                    crate::workspace::flash_pin(path);
-                    self.active_view().update(cx, |e, cx| {
-                        e.notice.text = Some(t!("sidebar.pinned_to_list").into_owned());
-                        cx.notify();
-                    });
-                }
             }
             SidebarAction::MoveToList(path) => {
                 let places = Arc::clone(&self.active_view().read(cx).places);
@@ -4769,12 +4914,7 @@ impl Workspace {
             SidebarAction::MoveToTiles(path) => {
                 let places = Arc::clone(&self.active_view().read(cx).places);
                 SettingsStore::global(cx).update(cx, |s, cx| {
-                    s.update(
-                        |st| {
-                            st.move_to_tiles(&path, &places);
-                        },
-                        cx,
-                    );
+                    s.update(|st| st.move_to_tiles(&path, &places), cx);
                 });
             }
             SidebarAction::HistoryJump {
@@ -6702,5 +6842,31 @@ mod tests {
         assert_eq!(per_row(170., 8), 2);
         assert!(split_tiles(px(284.), 6).large());
         assert!(!split_tiles(px(284.), 8).large());
+    }
+
+    #[test]
+    fn a_row_out_of_view_comes_in_with_the_least_move() {
+        // A view 236 px high, scrolled 120 px down.
+        let reveal = |top: f32, bottom: f32| reveal_offset(-120., top, bottom, 236.);
+        assert_eq!(reveal(60., 116.), Some(-60.), "above: to the top");
+        assert_eq!(reveal(360., 416.), Some(-180.), "below: to the bottom");
+        assert_eq!(reveal(120., 176.), None, "in view: stays");
+        assert_eq!(reveal(300., 356.), None);
+    }
+
+    #[test]
+    fn the_wheel_moves_the_grid_until_its_end() {
+        // At most 200 px down.
+        assert!(wheel_scrolls(0., -40., 200.), "down from the top");
+        assert!(
+            !wheel_scrolls(0., 40., 200.),
+            "up at the top: the places take it"
+        );
+        assert!(wheel_scrolls(-200., 40., 200.), "up from the end");
+        assert!(
+            !wheel_scrolls(-200., -40., 200.),
+            "down at the end: the places take it"
+        );
+        assert!(!wheel_scrolls(-100., 0., 200.), "sideways: not the grid's");
     }
 }

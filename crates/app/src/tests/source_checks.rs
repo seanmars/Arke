@@ -981,14 +981,6 @@ const SHARED_STATE: &[(&str, &str)] = &[
         "read when a tooltip is about to show, not while a view draws",
     ),
     (
-        "workspace.rs PIN_FLASH",
-        "set with the settings change the sidebar follows; the flash then animates itself",
-    ),
-    (
-        "workspace.rs PIN_FLASH_SERIAL",
-        "set with the settings change the sidebar follows; the flash then animates itself",
-    ),
-    (
         "workspace/menuprefs.rs ORIGIN",
         "a menu row drag's starting order, read on Esc; never drawn",
     ),

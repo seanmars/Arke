@@ -412,18 +412,18 @@ fn the_tab_menu_adds_and_removes_a_favorite(cx: &mut TestAppContext) {
     cx.run_until_parked();
     assert_eq!(favorites(cx), Some(vec![p(r"C:\a"), p(r"C:\b")]));
 
-    // Full tiles: the list below takes it, and the menu still says it is a favorite.
-    let full: Vec<PathBuf> = (0..crate::settings::FAVORITES_MAX)
-        .map(|n| p(&format!(r"C:\t{n}")))
-        .collect();
-    with_settings(cx, |s| s.favorites = Some(full.clone()));
+    // Many tiles: it still goes on the tiles, last, and the menu says it is a favorite.
+    let many: Vec<PathBuf> = (0..30).map(|n| p(&format!(r"C:\t{n}"))).collect();
+    with_settings(cx, |s| s.favorites = Some(many.clone()));
     ws.update_in(cx, |ws, window, cx| {
         ws.run_tab_menu_for_test(0, &add, window, cx);
     });
     cx.run_until_parked();
-    assert_eq!(favorites(cx), Some(full));
+    let mut with_it = many;
+    with_it.push(p(r"C:\w"));
+    assert_eq!(favorites(cx), Some(with_it));
     let pinned = cx.update(|_, cx| SettingsStore::global(cx).read(cx).settings.pinned.clone());
-    assert_eq!(pinned, [p(r"C:\w")]);
+    assert!(pinned.is_empty());
     let labels = ws.update(cx, |ws, cx| ws.tab_menu_labels_for_test(0, cx));
     assert!(labels.contains(&remove), "{labels:?}");
 }

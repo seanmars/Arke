@@ -1,4 +1,4 @@
-<p align="center"><img src="crates/app/assets/brand/arke.svg" width="96" alt="Logotipo de Arke"></p>
+<p align="center"><img src="crates/app/assets/brand/arke-vine.svg" width="96" alt="Logotipo de Arke"></p>
 
 <h1 align="center">Arke</h1>
 

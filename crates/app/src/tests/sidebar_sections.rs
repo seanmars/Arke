@@ -956,3 +956,51 @@ fn the_shelf_and_favorites_hide_apart(cx: &mut TestAppContext) {
     refresh(cx);
     assert!(!drawn(cx, "shelf-row") && drawn(cx, "pin-row-0"));
 }
+
+/// The Shelf's row is drawn as the sections' headings: its icon first, in line with theirs, the
+/// title after it (the chevron follows the title).
+#[gpui::test]
+fn the_shelf_row_lines_up_with_the_headings(cx: &mut TestAppContext) {
+    let (_ws, cx) = window(cx);
+    change(cx, |st| st.pinned = vec![p("c")]);
+    refresh(cx);
+    let shelf = bounds(cx, "shelf-row-icon");
+    let favorites = bounds(cx, "pin-list-label-icon");
+    assert!(
+        (shelf.left() - favorites.left()).abs() < px(0.5),
+        "{shelf:?} {favorites:?}"
+    );
+    assert!(
+        (shelf.left() - bounds(cx, "shelf-row").left()).abs() < px(12.),
+        "the icon comes first"
+    );
+}
+
+/// A rule sets the Shelf apart from what is above it, as above the sections' headings; with
+/// nothing above it (Home and Favorites hidden), there is none.
+#[gpui::test]
+fn a_rule_sets_the_shelf_apart(cx: &mut TestAppContext) {
+    let (_ws, cx) = window(cx);
+    change(cx, |st| st.pinned = vec![p("c")]);
+    refresh(cx);
+    let rule = bounds(cx, "shelf-row-rule");
+    assert!(
+        rule.bottom() <= bounds(cx, "shelf-row").top() + px(0.5),
+        "above the Shelf's row"
+    );
+    assert!(
+        rule.top() >= bounds(cx, "pin-row-0").bottom() - px(0.5),
+        "under the favorites"
+    );
+
+    change(cx, |st| {
+        st.set_hidden(SidebarSection::Home, true);
+        st.set_hidden(SidebarSection::Favorites, true);
+    });
+    refresh(cx);
+    assert!(drawn(cx, "shelf-row"));
+    assert!(
+        !drawn(cx, "shelf-row-rule"),
+        "nothing above it to set apart"
+    );
+}

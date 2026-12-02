@@ -1151,7 +1151,11 @@ const CUT_ROW_OPACITY: (f32, f32) = (0.2, 0.5);
 
 /// Section heading: its icon, then its title, a row as tall as the sidebar's rows in every
 /// density. `id` names the icon's debug selector (`{id}-icon`).
-fn section_label(id: &'static str, icon: Icon, text: impl Into<SharedString>) -> impl IntoElement {
+pub(super) fn section_label(
+    id: &'static str,
+    icon: Icon,
+    text: impl Into<SharedString>,
+) -> impl IntoElement {
     let text: SharedString = text.into();
     div()
         .flex_none()
@@ -1944,11 +1948,14 @@ impl Workspace {
             );
         }
         let rows = &self.tab_drag.rows;
-        // Hidden (#323), the Shelf row and its items aren't built; what it holds stays.
+        // Hidden (#323), the Shelf row and its items aren't built; what it holds stays. A rule
+        // sets it apart from what is above, as above the sections' headings; with nothing above
+        // (Home hidden, no favorites), no rule. It slides with the Shelf's rows.
         if !shelf_hidden {
+            let rule = (!out.is_empty() || !home_hidden).then(|| section_rule("shelf-row"));
             out.extend(
-                self.render_shelf(cx)
-                    .into_iter()
+                rule.into_iter()
+                    .chain(self.render_shelf(cx))
                     .enumerate()
                     .map(|(ix, row)| rows.item(PlaceRow::Shelf(ix), row)),
             );

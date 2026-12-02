@@ -17,7 +17,7 @@ use gpui::{
 use rust_i18n::t;
 
 use super::Workspace;
-use super::sidebar::{SidebarAction, section_menu};
+use super::sidebar::{SidebarAction, section_label, section_menu};
 use crate::a11y::A11yExt as _;
 use crate::assets::Icon;
 use crate::explorer::{DragPreview, DraggedFiles, ShelfDrag, kind_icon};
@@ -176,45 +176,45 @@ impl Workspace {
             .a11y_open_close(open, cx.entity().downgrade(), |this, _, cx| {
                 this.toggle_shelf(cx);
             })
+            .group("shelf-row")
             .relative()
-            .h(theme::h_row_side())
             .flex()
             .flex_none()
             .items_center()
-            .gap(theme::s_4())
-            .pl(theme::s_4())
-            .pr(theme::s_8())
             .rounded(theme::r_8())
             .cursor_pointer()
-            .hover(|s| s.bg(theme::wash()))
-            .child(
-                div()
-                    .size(theme::s_20())
-                    .flex()
-                    .flex_none()
-                    .items_center()
-                    .justify_center()
-                    .child(glyph),
-            )
-            .child(
-                svg()
-                    .path(Icon::Shelf.path())
-                    .size(theme::icon())
-                    .flex_none()
-                    .text_color(theme::text_muted()),
-            )
+            // Drawn as the sections' headings: icon, title, then the chevron, shown while closed
+            // or under the pointer.
             .child(
                 div()
                     .flex_1()
                     .min_w_0()
-                    .truncate()
-                    .pl(theme::s_4())
-                    .child(t!("shelf.title").into_owned()),
+                    .flex()
+                    .items_center()
+                    .child(section_label(
+                        "shelf-row",
+                        Icon::Shelf,
+                        t!("shelf.title").into_owned(),
+                    ))
+                    .child(
+                        div()
+                            .h(theme::h_row_side())
+                            .ml(-theme::s_4())
+                            .flex()
+                            .flex_none()
+                            .items_center()
+                            .when(open, |d| {
+                                d.invisible()
+                                    .group_hover("shelf-row", gpui::Styled::visible)
+                            })
+                            .child(glyph),
+                    ),
             )
             .when(!held.is_empty(), |d| {
                 d.child(
                     div()
                         .flex_none()
+                        .pr(theme::s_8())
                         .text_size(theme::fs_12())
                         .text_color(theme::text_subtle())
                         .child(arke_core::format::format_count(held.len())),
@@ -550,8 +550,8 @@ impl Workspace {
     }
 }
 
-/// How far in the shelf's items start, under the Shelf label like a tree child: the row's
-/// padding, the chevron's box and the gap after it.
+/// How far in the shelf's items start, their icons in line with a section's rows (This PC's
+/// drives): a tree row's padding, its chevron's box and the gap after it.
 fn item_indent() -> gpui::Pixels {
     theme::s_4() + theme::s_20() + theme::s_4()
 }

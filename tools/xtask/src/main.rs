@@ -29,6 +29,11 @@
 //!                                                 keep the GPUI changes in third_party as patch
 //!                                                 files against the crates.io packages
 //!                                                 (gpui_patches.rs)
+//! cargo xtask clean [--incremental] [--dist] [--dry-run]
+//!                                                 remove the build units that build, test and
+//!                                                 lint don't use (cargo names them; clean.rs);
+//!                                                 --incremental also removes the incremental
+//!                                                 caches, --dist dist/ and dist-fast/
 //! ```
 //!
 //! Both architectures are built unless `--arch` picks one: `arke-<version>.exe` (x64) and
@@ -56,6 +61,7 @@ use sha2::{Digest, Sha256};
 
 use notes::{Bump, ChangeText, LANGS};
 
+mod clean;
 mod gpui_patches;
 mod i18n;
 use arke_notes as notes;
@@ -936,8 +942,9 @@ fn main() -> ExitCode {
         Some("publish") => cmd_publish(rest),
         Some("sign-check") => cmd_sign_check(),
         Some("gpui-patches") => gpui_patches::run(&root(), rest),
+        Some("clean") => clean::run(&root(), rest),
         _ => Err(anyhow!(
-            "usage: cargo xtask <change|status|version|release-version|i18n|licenses|build|publish|sign-check|gpui-patches> ..."
+            "usage: cargo xtask <change|status|version|release-version|i18n|licenses|build|publish|sign-check|gpui-patches|clean> ..."
         )),
     };
     match result {

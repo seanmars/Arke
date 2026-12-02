@@ -165,10 +165,36 @@ impl Settings {
         self.favorite_names.get(&key(path)).map(String::as_str)
     }
 
+    /// What a favorite is called in the sidebar, on Home and in the taskbar's jump list: the name
+    /// the user gave it, or [`favorite_default`].
+    pub(crate) fn favorite_label(&self, path: &Path, places: &[Place]) -> String {
+        self.favorite_name(path).map_or_else(
+            || favorite_default(&self.place_names, places, path),
+            str::to_owned,
+        )
+    }
+
     /// Gives a favorite a name. Empty, or the default name, brings the default back.
     pub(crate) fn rename_favorite(&mut self, path: &Path, name: &str, default: &str) {
         set_name(&mut self.favorite_names, path, name, default);
     }
+}
+
+/// What a favorite is called without a name of its own: the place's name (a mapped drive's custom
+/// one included), or the folder's.
+pub(crate) fn favorite_default(names: &Names, places: &[Place], path: &Path) -> String {
+    places
+        .iter()
+        .find(|p| p.path == path)
+        .map_or_else(|| display_name(path), |p| place_label(names, p))
+}
+
+/// Display name: the folder name, or the full path for a drive root (C:\).
+pub(crate) fn display_name(path: &Path) -> String {
+    path.file_name().map_or_else(
+        || path.display().to_string(),
+        |n| n.to_string_lossy().into_owned(),
+    )
 }
 
 /// Stores `name` for `path` in `names`, cleaned up (no control characters, trimmed, at most

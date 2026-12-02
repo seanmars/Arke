@@ -71,6 +71,7 @@ mod global_hotkey;
 mod global_search;
 mod home;
 mod instance;
+mod jump_list;
 #[cfg(windows)]
 mod legacy_tools;
 mod localized;
@@ -661,7 +662,7 @@ fn app_main(mut args: Args) {
             platform::takeover::follow_registration(&store, resident, cx);
         }
         if bench.is_none() {
-            follow_jump_list(&store, cx);
+            jump_list::follow(&store, cx);
             follow_start_menu_setting(&store, &services, cx);
             follow_pin_identity(&store, &services, cx);
         }
@@ -1537,50 +1538,6 @@ fn select_items(cx: &mut App, services: &Services, folder: &Path, items: &[PathB
         &names,
         None,
     )
-}
-
-/// Keep the taskbar jump list in sync with pinned and recent folders. One background thread handles
-/// only the latest request, so quick folder changes don't queue.
-fn follow_jump_list(store: &gpui::Entity<settings::SettingsStore>, cx: &mut App) {
-    type Lists = (Vec<std::path::PathBuf>, Vec<std::path::PathBuf>);
-    // The jump list lives in the user's profile; portable mode writes nothing there (#345).
-    if paths::is_portable() {
-        return;
-    }
-    let (tx, rx) = flume::unbounded::<Lists>();
-    explorer::spawn_thread("jump-list", move || {
-        while let Ok(mut lists) = rx.recv() {
-            while let Ok(newer) = rx.try_recv() {
-                lists = newer;
-            }
-            if let Err(err) = platform::sys::update_jump_list(&lists.0, &lists.1) {
-                log::info!("jump list not updated: {err}");
-            }
-        }
-    });
-    let mut applied: Option<Lists> = None;
-    cx.observe(store, move |store, cx| {
-        let store = store.read(cx);
-        if !store.loaded {
-            return;
-        }
-        let s = &store.settings;
-        let pinned: Vec<_> = s
-            .favorites
-            .iter()
-            .flatten()
-            .chain(&s.pinned)
-            .cloned()
-            .collect();
-        let recent: Vec<_> = s.recent.iter().take(12).cloned().collect();
-        let lists = (pinned, recent);
-        if applied.as_ref() == Some(&lists) {
-            return;
-        }
-        applied = Some(lists.clone());
-        let _ = tx.send(lists);
-    })
-    .detach();
 }
 
 /// "Language" setting: switch when loaded or changed and redraw all windows (input placeholders

@@ -36,7 +36,7 @@ use crate::a11y::A11yExt as _;
 use crate::assets::Icon;
 use crate::components::{IconButton, IconButtonSize};
 use crate::explorer::{DraggedFiles, Explorer, drop_external_into, drop_into, kind_icon};
-use crate::place_names::share_label;
+use crate::place_names::{display_name, favorite_default, share_label};
 use crate::settings::{
     FAVORITES_MAX, FavoritesView, PinSlot, Settings, SettingsStore, SidebarSection,
 };
@@ -974,15 +974,6 @@ fn tile_text_width(list: Pixels, per_row: usize) -> Pixels {
     px(tile - gap * 2.)
 }
 
-/// What a favorite on the tiles is called without a name of its own: the place's name (a mapped
-/// drive's custom one included), or the folder's.
-fn favorite_default(names: &crate::place_names::Names, places: &[Place], path: &Path) -> String {
-    places.iter().find(|p| p.path == path).map_or_else(
-        || display_name(path),
-        |p| crate::place_names::place_label(names, p),
-    )
-}
-
 /// A favorite being renamed in place, and the box it is typed in.
 pub(super) struct FavoriteRename {
     path: PathBuf,
@@ -1008,12 +999,7 @@ fn tiles_of(
         .tiles(places)
         .into_iter()
         .map(|path| {
-            // A name the user gave the favorite (#259) comes first.
-            let label = settings
-                .favorite_names
-                .get(&crate::place_names::key(&path))
-                .cloned()
-                .unwrap_or_else(|| favorite_default(&settings.place_names, places, &path));
+            let label = settings.favorite_label(&path, places);
             let icon = match places.iter().find(|p| p.path == path) {
                 Some(p) => place_icon(p.kind),
                 // Neither a known folder nor a listed drive: drive roots (e.g. an unplugged USB
@@ -1024,14 +1010,6 @@ fn tiles_of(
             (path, label, icon)
         })
         .collect()
-}
-
-/// Display name: the folder name, or the full path for a drive root (C:\).
-pub(super) fn display_name(path: &Path) -> String {
-    path.file_name().map_or_else(
-        || path.display().to_string(),
-        |n| n.to_string_lossy().into_owned(),
-    )
 }
 
 /// Name of a history entry: its folder's name, or the page's title.
@@ -1801,11 +1779,7 @@ impl Workspace {
             listed
                 .iter()
                 .map(|path| {
-                    let label = settings
-                        .favorite_names
-                        .get(&crate::place_names::key(path))
-                        .cloned()
-                        .unwrap_or_else(|| favorite_default(&settings.place_names, places, path));
+                    let label = settings.favorite_label(path, places);
                     let icon = places
                         .iter()
                         .find(|p| p.path == *path)

@@ -16,8 +16,9 @@ use gpui::{
 };
 use rust_i18n::t;
 
-use super::sidebar::{SidebarAction, display_name};
+use super::sidebar::SidebarAction;
 use super::{OpenPalette, ToggleSidebar, TooltipBelowExt as _, Workspace};
+use crate::place_names::display_name;
 
 /// The full sidebar opened over the collapsed one: whether it is open, the hover changes that
 /// open and close it after a rest, and the copy fading out once it closed. Only this module reads

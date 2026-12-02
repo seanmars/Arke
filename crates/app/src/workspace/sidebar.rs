@@ -1753,7 +1753,8 @@ impl Workspace {
         // placeholder text. "Add to favorites" makes it appear.
         let heading = !list_hidden
             && (!favorites.is_empty() || !pinned.is_empty() || recycle_pinned || tile_dragged);
-        // Collapsed to its heading: the tiles, the list and the Shelf under it are not drawn.
+        // Collapsed to its heading: the tiles and the list are not drawn. The Shelf under them
+        // stays: it opens and closes from its own row.
         let folded = heading && collapsed;
         // The current folder is a favorite on show: its own row or tile is the selected one (#424).
         let at_favorite = !list_hidden
@@ -1923,8 +1924,8 @@ impl Workspace {
                     .into_any_element(),
             );
         }
-        // Collapsed to its heading: the tiles, the list and the Shelf under it go. The block
-        // stays, under the heading, for a tile taken before it folded.
+        // Collapsed to its heading: the tiles and the list go. The block stays, under the heading,
+        // for a tile taken before it folded.
         if folded {
             // No grid to keep still or snap to; drawn again, it starts afresh.
             self.sidebar_ui.tile_rows.set(0);
@@ -1932,11 +1933,42 @@ impl Workspace {
             if tile_dragged {
                 out.push(Self::list_drop_block(cx));
             }
-            return out;
+        } else {
+            self.render_pinned_body(
+                (tiles, tile_count, layout),
+                (pinned_rows, pinned_keys),
+                list_hidden || as_list,
+                tile_dragged,
+                &mut out,
+                cx,
+            );
         }
-        // What the heading owns from here on: expanded, it drops in under it.
+        let rows = &self.tab_drag.rows;
+        // Hidden (#323), the Shelf row and its items aren't built; what it holds stays.
+        if !shelf_hidden {
+            out.extend(
+                self.render_shelf(cx)
+                    .into_iter()
+                    .enumerate()
+                    .map(|(ix, row)| rows.item(PlaceRow::Shelf(ix), row)),
+            );
+        }
+        out
+    }
+
+    /// What the expanded Favorites heading owns, under it: the tiles' grid (`no_grid`: not drawn),
+    /// the block a tile dragged down shows, and the list's rows. Just expanded, they drop in.
+    fn render_pinned_body(
+        &self,
+        (tiles, tile_count, layout): (Vec<AnyElement>, usize, TileLayout),
+        (pinned_rows, pinned_keys): (Vec<AnyElement>, Vec<PlaceRow>),
+        no_grid: bool,
+        tile_dragged: bool,
+        out: &mut Vec<AnyElement>,
+        cx: &mut Context<Self>,
+    ) {
         let start = out.len();
-        if list_hidden || as_list {
+        if no_grid {
             // No grid to keep still or snap to; drawn again, it starts afresh.
             self.sidebar_ui.tile_rows.set(0);
             self.sidebar_ui.grid_height.set(None);
@@ -1971,17 +2003,7 @@ impl Workspace {
                     )
                 }),
         );
-        // Hidden (#323), the Shelf row and its items aren't built; what it holds stays.
-        if !shelf_hidden {
-            out.extend(
-                self.render_shelf(cx)
-                    .into_iter()
-                    .enumerate()
-                    .map(|(ix, row)| rows.item(PlaceRow::Shelf(ix), row)),
-            );
-        }
-        self.drop_in(SidebarSection::Favorites, &mut out, start);
-        out
+        self.drop_in(SidebarSection::Favorites, out, start);
     }
 
     /// The favorite tiles' grid, under the Favorites heading. A folder or tab over it washes it

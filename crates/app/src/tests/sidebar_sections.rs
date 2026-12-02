@@ -80,9 +80,9 @@ fn window(cx: &mut TestAppContext) -> (Entity<Workspace>, &mut VisualTestContext
     (ws, cx)
 }
 
-/// Favorites collapses to its heading, which owns the tiles as well as the list (#648): both go
-/// (the Shelf under them too), and it is remembered. A folder dropped on the collapsed heading
-/// still goes first in the list.
+/// Favorites collapses to its heading, which owns the tiles as well as the list (#648): both go,
+/// the Shelf under them stays (it has its own row), and it is remembered. A folder dropped on the
+/// collapsed heading still goes first in the list.
 #[gpui::test]
 fn favorites_collapse_and_still_take_a_drop(cx: &mut TestAppContext) {
     let (ws, cx) = window(cx);
@@ -106,6 +106,10 @@ fn favorites_collapse_and_still_take_a_drop(cx: &mut TestAppContext) {
         "the tiles are under the heading, and fold with the list"
     );
     assert!(drawn(cx, "pin-list-label"), "the heading stays");
+    assert!(
+        drawn(cx, "shelf-row"),
+        "the Shelf isn't Favorites': it stays"
+    );
 
     // Drag the folder p00 from the list onto the collapsed heading: it goes first in the list.
     let view = ws.update(cx, |ws, _| ws.active_view().clone());

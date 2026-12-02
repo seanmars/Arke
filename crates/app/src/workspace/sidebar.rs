@@ -56,7 +56,7 @@ mod tree;
 pub(super) use favorites::favorite_tiles;
 pub(super) use layout::{TABS_GIVE_WAY, scrolling};
 pub(super) use menu::{MenuFor, SidebarMenu, file_menu};
-pub(super) use sections::{section_hidden, section_menu};
+pub(super) use sections::{section_hidden, section_label, section_menu};
 pub(super) use tabs::tab_layout_button;
 pub(super) use tiles::TILE_LIFT;
 pub(super) use tree::place_default_name;

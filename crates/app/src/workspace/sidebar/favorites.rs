@@ -212,7 +212,8 @@ impl Sidebar {
         // placeholder text. "Add to favorites" makes it appear.
         let heading = !list_hidden
             && (!favorites.is_empty() || !pinned.is_empty() || recycle_pinned || tile_dragged);
-        // Collapsed to its heading: the tiles, the list and the Shelf under it are not drawn.
+        // Collapsed to its heading: the tiles and the list are not drawn. The Shelf under them
+        // stays: it opens and closes from its own row.
         let folded = heading && collapsed;
         // The current folder is a favorite on show: its own row or tile is the selected one (#424).
         let at_favorite = !list_hidden
@@ -379,8 +380,8 @@ impl Sidebar {
                     .into_any_element(),
             );
         }
-        // Collapsed to its heading: the tiles, the list and the Shelf under it go. The block
-        // stays, under the heading, for a tile taken before it folded.
+        // Collapsed to its heading: the tiles and the list go. The block stays, under the heading,
+        // for a tile taken before it folded.
         if folded {
             // No grid to keep still or snap to; drawn again, it starts afresh.
             self.tile_rows.set(0);

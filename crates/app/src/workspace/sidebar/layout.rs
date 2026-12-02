@@ -164,23 +164,31 @@ impl Sidebar {
         // The current folder's highlight travels to its row (or tile) when it changes (#605).
         self.places_glide.target(current.as_ref());
         let (mut items, favorites_start) = self.render_pins(current.as_deref(), cx);
-        // The Shelf's rows, under the favorites unless they are folded (#648) or it is hidden
-        // (#323).
+        // What the expanded Favorites heading owns drops in under it. The Shelf doesn't: it opens
+        // and closes from its own row.
         if let Some(start) = favorites_start {
-            if !SettingsStore::global(cx)
-                .read(cx)
-                .settings
-                .is_hidden(SidebarSection::Shelf)
-            {
-                let shelf_rows = self.render_shelf(cx);
-                items.extend(
-                    shelf_rows
-                        .into_iter()
-                        .enumerate()
-                        .map(|(ix, row)| self.favorite_drag.rows.item(PlaceRow::Shelf(ix), row)),
-                );
-            }
             self.drop_in(SidebarSection::Favorites, &mut items, start);
+        }
+        // The Shelf's rows, under the favorites even while they are folded (#648), unless it is
+        // hidden (#323). A rule sets it apart from what is above, as above the sections'
+        // headings; with nothing above (Home hidden, no favorites), no rule. It slides with the
+        // Shelf's rows.
+        let (shelf_hidden, home_hidden) = {
+            let settings = &SettingsStore::global(cx).read(cx).settings;
+            (
+                settings.is_hidden(SidebarSection::Shelf),
+                settings.is_hidden(SidebarSection::Home),
+            )
+        };
+        if !shelf_hidden {
+            let rule = (!items.is_empty() || !home_hidden).then(|| section_rule("shelf-row"));
+            let shelf_rows = self.render_shelf(cx);
+            items.extend(
+                rule.into_iter()
+                    .chain(shelf_rows)
+                    .enumerate()
+                    .map(|(ix, row)| self.favorite_drag.rows.item(PlaceRow::Shelf(ix), row)),
+            );
         }
         let pins_end = items.len();
         // After the favorites are drawn: whether the current folder is one of them is known.

@@ -377,6 +377,7 @@ fn the_tab_menu_adds_and_removes_a_favorite(cx: &mut TestAppContext) {
         fs.insert_many(dir, 1);
     }
     let (ws, cx) = setup_workspace(cx, fs, r"C:\w");
+    show_tiles(cx);
     let first = ws.update(cx, |ws, _| ws.active_view().clone());
     wait_until(cx, &first, "w", loaded(r"C:\w"));
     with_settings(cx, |s| s.favorites = Some(vec![p(r"C:\a"), p(r"C:\b")]));
@@ -448,6 +449,7 @@ fn folders_and_tabs_dragged_onto_the_favorites_are_added_where_the_mark_shows(
     }
     let shell = Arc::new(FakeShell::default());
     let (ws, cx) = setup_workspace_with(cx, fs, Arc::clone(&shell), r"C:\f");
+    show_tiles(cx);
     let view = ws.update(cx, |ws, _| ws.active_view().clone());
     wait_until(cx, &view, "f", loaded(r"C:\f"));
     with_settings(cx, |s| {
@@ -552,6 +554,7 @@ fn folders_from_explorer_dropped_on_the_favorites_are_added(cx: &mut TestAppCont
         fs.insert_many(dir, 1);
     }
     let (ws, cx) = setup_workspace(cx, fs, r"C:\f");
+    show_tiles(cx);
     let view = ws.update(cx, |ws, _| ws.active_view().clone());
     wait_until(cx, &view, "f", loaded(r"C:\f"));
     with_settings(cx, |s| s.favorites = Some(vec![p(r"C:\a")]));
@@ -700,6 +703,7 @@ fn files_from_explorer_dropped_on_a_tile_edge_go_into_it(cx: &mut TestAppContext
     }
     let shell = Arc::new(FakeShell::default());
     let (ws, cx) = setup_workspace_with(cx, fs, Arc::clone(&shell), r"C:\f");
+    show_tiles(cx);
     let view = ws.update(cx, |ws, _| ws.active_view().clone());
     wait_until(cx, &view, "f", loaded(r"C:\f"));
     with_settings(cx, |s| {
@@ -796,6 +800,7 @@ fn folders_from_explorer_dropped_on_a_tile_edge_are_still_added(cx: &mut TestApp
     }
     let shell = Arc::new(FakeShell::default());
     let (ws, cx) = setup_workspace_with(cx, fs, Arc::clone(&shell), r"C:\f");
+    show_tiles(cx);
     let view = ws.update(cx, |ws, _| ws.active_view().clone());
     wait_until(cx, &view, "f", loaded(r"C:\f"));
     with_settings(cx, |s| s.favorites = Some(vec![p(r"C:\a"), p(r"C:\b")]));

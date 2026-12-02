@@ -187,9 +187,9 @@ pub(crate) enum TabLayout {
 #[serde(rename_all = "snake_case")]
 pub(crate) enum FavoritesView {
     /// A grid of tiles, the list of the other favorites under it.
-    #[default]
     Tiles,
     /// Rows, above the rest of the list.
+    #[default]
     List,
 }
 
@@ -2179,21 +2179,21 @@ mod tests {
     /// Before 0.8 only This PC collapsed: a file with `this_pc_collapsed: true` keeps it collapsed,
     /// the old key isn't written back, and a section name from a later version is skipped rather
     /// than failing the file.
-    /// The Favorites heading's switch is saved: tiles by default, a list once switched, and back
-    /// to tiles for a value a later version may add.
+    /// The Favorites heading's switch is saved: a list by default, tiles once switched, and back
+    /// to a list for a value a later version may add.
     #[test]
     fn favorites_view_is_saved() {
         let read = |json: &[u8]| parse_settings(json, Path::new("settings.json")).unwrap();
-        assert_eq!(read(b"{}").favorites_view, FavoritesView::Tiles);
-        let list = Settings {
-            favorites_view: FavoritesView::List,
+        assert_eq!(read(b"{}").favorites_view, FavoritesView::List);
+        let tiles = Settings {
+            favorites_view: FavoritesView::Tiles,
             ..Settings::default()
         };
-        let json = serde_json::to_string(&list).unwrap();
-        assert!(json.contains(r#""favorites_view":"list""#), "{json}");
-        assert_eq!(read(json.as_bytes()).favorites_view, FavoritesView::List);
+        let json = serde_json::to_string(&tiles).unwrap();
+        assert!(json.contains(r#""favorites_view":"tiles""#), "{json}");
+        assert_eq!(read(json.as_bytes()).favorites_view, FavoritesView::Tiles);
         let later = read(br#"{"favorites_view": "carousel", "show_hidden": true}"#);
-        assert_eq!(later.favorites_view, FavoritesView::Tiles);
+        assert_eq!(later.favorites_view, FavoritesView::List);
         assert!(later.show_hidden, "the rest of the file too");
     }
 

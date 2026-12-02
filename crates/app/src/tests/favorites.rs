@@ -53,6 +53,8 @@ fn window_and_shell(
     let view = ws.update(cx, |ws, _| ws.active_view().clone());
     wait_until(cx, &view, "load", loaded(r"C:\w"));
     cx.simulate_resize(gpui::size(px(1200.), px(900.)));
+    // Most of these tests are about the tiles: the sidebar draws a list by default.
+    show_tiles(cx);
     refresh(cx);
     (ws, shell, cx)
 }

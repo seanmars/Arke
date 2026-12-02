@@ -3319,7 +3319,11 @@ const CUT_ROW_OPACITY: (f32, f32) = (0.2, 0.5);
 
 /// Section heading: its icon, then its title, a row as tall as the sidebar's rows in every
 /// density. `id` names the icon's debug selector (`{id}-icon`).
-fn section_label(id: &'static str, icon: Icon, text: impl Into<SharedString>) -> impl IntoElement {
+pub(super) fn section_label(
+    id: &'static str,
+    icon: Icon,
+    text: impl Into<SharedString>,
+) -> impl IntoElement {
     let text: SharedString = text.into();
     div()
         .flex_none()
@@ -5631,16 +5635,22 @@ impl Sidebar {
             self.drop_in(SidebarSection::Favorites, &mut items, start);
         }
         // The Shelf's rows, under the favorites even while they are folded (#648), unless it is
-        // hidden (#323).
-        if !SettingsStore::global(cx)
-            .read(cx)
-            .settings
-            .is_hidden(SidebarSection::Shelf)
-        {
+        // hidden (#323). A rule sets it apart from what is above, as above the sections'
+        // headings; with nothing above (Home hidden, no favorites), no rule. It slides with the
+        // Shelf's rows.
+        let (shelf_hidden, home_hidden) = {
+            let settings = &SettingsStore::global(cx).read(cx).settings;
+            (
+                settings.is_hidden(SidebarSection::Shelf),
+                settings.is_hidden(SidebarSection::Home),
+            )
+        };
+        if !shelf_hidden {
+            let rule = (!items.is_empty() || !home_hidden).then(|| section_rule("shelf-row"));
             let shelf_rows = self.render_shelf(cx);
             items.extend(
-                shelf_rows
-                    .into_iter()
+                rule.into_iter()
+                    .chain(shelf_rows)
                     .enumerate()
                     .map(|(ix, row)| self.favorite_drag.rows.item(PlaceRow::Shelf(ix), row)),
             );

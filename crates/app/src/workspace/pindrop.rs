@@ -32,6 +32,8 @@ use crate::theme;
 /// The favorites' lists, as their drop places name them (`DropPlace::item`).
 pub(crate) const TILES: u32 = 0;
 pub(crate) const LIST: u32 = 1;
+/// The tiles' favorites drawn as rows (`FavoritesView::List`).
+pub(crate) const TILE_ROWS: u32 = 2;
 
 /// How far the cursor may move from where an insertion point was reported and still drop there:
 /// the gaps between tiles and rows are narrower.
@@ -105,17 +107,19 @@ pub(super) struct Mark {
 // move; the background answer about folders ([`check_folders`]) refreshes the windows itself.
 impl Global for PinDrop {}
 
-/// The two areas folders can be added to.
+/// The two areas folders can be added to, and the tiles drawn as rows (`FavoritesView::List`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum PinArea {
     Tiles,
+    /// The tiles' favorites, drawn as rows above the list: tile slots, stacked like the list.
+    TileRows,
     List,
 }
 
 impl PinArea {
-    const fn slot(self, ix: usize) -> PinSlot {
+    pub(super) const fn slot(self, ix: usize) -> PinSlot {
         match self {
-            Self::Tiles => PinSlot::Tile(ix),
+            Self::Tiles | Self::TileRows => PinSlot::Tile(ix),
             Self::List => PinSlot::List(ix),
         }
     }
@@ -137,10 +141,10 @@ fn file_insert(window: &Window, cx: &App) -> Option<(PinSlot, Option<Mark>)> {
         return None;
     };
     let (list, ix) = place.item?;
-    let area = if list == TILES {
-        PinArea::Tiles
-    } else {
-        PinArea::List
+    let area = match list {
+        TILES => PinArea::Tiles,
+        TILE_ROWS => PinArea::TileRows,
+        _ => PinArea::List,
     };
     let mark = match at {
         Insert::Before => Some(Mark {
@@ -365,7 +369,7 @@ impl Workspace {
         let slot = if e.drag(cx).adds(self, cx) {
             let (start, len, at) = match area {
                 PinArea::Tiles => (b.left(), b.size.width, pos.x),
-                PinArea::List => (b.top(), b.size.height, pos.y),
+                PinArea::TileRows | PinArea::List => (b.top(), b.size.height, pos.y),
             };
             zone(start.into(), len.into(), at.into(), ix)
         } else {

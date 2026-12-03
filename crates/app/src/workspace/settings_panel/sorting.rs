@@ -5,7 +5,7 @@ use std::borrow::Cow;
 use gpui::{AnyElement, App, ClickEvent, Context, SharedString, div, prelude::*};
 use rust_i18n::t;
 
-use super::rows::{card, choice, regroup, set, switch, text_button, wrapping_card};
+use super::rows::{Ui, card, choice, regroup, set, switch, text_button, wrapping_card};
 use super::{Page, SettingsPanel};
 use crate::a11y::A11yExt as _;
 use crate::assets::Icon;
@@ -93,7 +93,13 @@ pub(super) fn draw(p: &Page<'_>, cx: &mut Context<SettingsPanel>) -> Vec<AnyElem
                     (SortBy::Created, t!("col.created")),
                 ],
                 s.sort_by,
-                |st, v| st.sort_by = v,
+                |st, v| {
+                    st.sort_by = v;
+                    // The same column twice is no second sort
+                    if st.then_by == Some(v) {
+                        st.then_by = None;
+                    }
+                },
                 ui,
             ),
         ),
@@ -111,6 +117,12 @@ pub(super) fn draw(p: &Page<'_>, cx: &mut Context<SettingsPanel>) -> Vec<AnyElem
                 |st, v| st.sort_descending = v,
                 ui,
             ),
+        ),
+        card(
+            Icon::Sort,
+            t!("settings.then_by"),
+            Some(t!("settings.then_by_desc")),
+            then_by_controls(s, ui),
         ),
         card(
             Icon::ViewList,
@@ -145,11 +157,59 @@ pub(super) fn draw(p: &Page<'_>, cx: &mut Context<SettingsPanel>) -> Vec<AnyElem
     regroup(
         sorting,
         &[
-            (Some(t!("settings.group_new_tabs")), &[3, 4, 5, 8]),
-            (Some(t!("settings.group_folder_views")), &[9]),
-            (Some(t!("settings.group_details")), &[0, 1, 2, 6, 7]),
+            (Some(t!("settings.group_new_tabs")), &[3, 4, 5, 6, 9]),
+            (Some(t!("settings.group_folder_views")), &[10]),
+            (Some(t!("settings.group_details")), &[0, 1, 2, 7, 8]),
         ],
     )
+}
+
+/// The second sort: its column (or none), and its direction once a column is picked.
+fn then_by_controls(s: &Settings, ui: &Ui) -> AnyElement {
+    let current = s.second_sort();
+    div()
+        .flex()
+        .items_center()
+        .gap(theme::s_8())
+        .when(current.is_some(), |d| {
+            d.child(choice(
+                "then-direction",
+                &[
+                    (false, t!("settings.ascending")),
+                    (true, t!("settings.descending")),
+                ],
+                s.then_descending,
+                |st, v| st.then_descending = v,
+                ui,
+            ))
+        })
+        .child(choice(
+            "then-by",
+            &then_by_options(s.sort_by),
+            current,
+            |st, v| st.then_by = v,
+            ui,
+        ))
+        .into_any_element()
+}
+
+/// The "Then by" dropdown's options: none, then every column the first sort doesn't use.
+fn then_by_options(first: SortBy) -> Vec<(Option<SortBy>, Cow<'static, str>)> {
+    let columns = [
+        (SortBy::Name, t!("col.name")),
+        (SortBy::Modified, t!("col.modified")),
+        (SortBy::Type, t!("col.type")),
+        (SortBy::Size, t!("col.size")),
+        (SortBy::Created, t!("col.created")),
+    ];
+    std::iter::once((None, t!("settings.then_by_none")))
+        .chain(
+            columns
+                .into_iter()
+                .filter(|(by, _)| *by != first)
+                .map(|(by, label)| (Some(by), label)),
+        )
+        .collect()
 }
 
 /// The "Folders" dropdown's options (#499): before files (File Explorer), always first, mixed.

@@ -1,6 +1,6 @@
 //! Sort flyout, opened from the Sort button beside the view switcher (#179). Like the Files app's
 //! sort menu: the columns the list can be sorted by, the current one checked, then Ascending and
-//! Descending. Icons and Columns have no column headers, so this is how they are sorted; in
+//! Descending. Beside them, the same for the second key ("Then by"), with None first. Icons and Columns have no column headers, so this is how they are sorted; in
 //! Details it is the same as the headers. The background menu's "Sort by" submenu offers the same
 //! choices (`explorer/menu/build.rs`).
 //!
@@ -25,8 +25,9 @@ use crate::assets::Icon;
 use crate::theme;
 use crate::workspace::TooltipBelowExt as _;
 
+/// Two sections side by side: the sort and the second key.
 fn panel_w() -> gpui::Pixels {
-    crate::theme::scaled_px(240.)
+    crate::theme::scaled_px(440.)
 }
 
 /// The columns offered, in the order of the Files app's menu and then the extra ones. Link target
@@ -54,6 +55,28 @@ pub(super) fn column_label(column: SortColumn) -> Cow<'static, str> {
     }
 }
 
+/// One of the flyout's two sections, side by side.
+fn section() -> gpui::Div {
+    div().flex_1().min_w_0().flex().flex_col().gap(theme::s_2())
+}
+
+fn divider() -> gpui::Div {
+    div().my(theme::s_4()).h(px(1.)).bg(theme::line())
+}
+
+/// Short stable name of a direction, for test selectors.
+const fn direction_key(ascending: bool) -> &'static str {
+    if ascending { "ascending" } else { "descending" }
+}
+
+fn direction_label(ascending: bool) -> Cow<'static, str> {
+    if ascending {
+        t!("settings.ascending")
+    } else {
+        t!("settings.descending")
+    }
+}
+
 /// Short stable name, for test selectors.
 const fn column_key(column: SortColumn) -> &'static str {
     match column {
@@ -67,13 +90,29 @@ const fn column_key(column: SortColumn) -> &'static str {
     }
 }
 
-/// The flyout's choices in order: the columns, then the directions.
-pub(super) fn sort_choices() -> Vec<Choice> {
-    SORT_COLUMNS
+/// The flyout's choices in order: the columns and the directions, then the second key's (its
+/// directions only while there is one).
+pub(super) fn sort_choices(sort: SortSpec) -> Vec<Choice> {
+    let mut choices: Vec<Choice> = SORT_COLUMNS
         .into_iter()
         .map(Choice::SortBy)
         .chain([Choice::SortOrder(true), Choice::SortOrder(false)])
-        .collect()
+        .collect();
+    choices.extend(then_columns(sort).map(Choice::ThenBy));
+    if sort.then[0].is_some() {
+        choices.extend([Choice::ThenOrder(true), Choice::ThenOrder(false)]);
+    }
+    choices
+}
+
+/// The "Then by" choices: none, then every column but the primary one.
+pub(super) fn then_columns(sort: SortSpec) -> impl Iterator<Item = Option<SortColumn>> {
+    std::iter::once(None).chain(
+        SORT_COLUMNS
+            .into_iter()
+            .filter(move |c| *c != sort.column)
+            .map(Some),
+    )
 }
 
 /// The sort flyout's own state: whether it is open and its fade out. Only this module changes
@@ -132,13 +171,13 @@ impl Explorer {
     }
 
     /// A column picked in the flyout or the background menu: a plain click on its header (it
-    /// starts in its own direction, further keys are dropped). The column already sorted by keeps
+    /// starts in its own direction and keeps the second key). The column already sorted by keeps
     /// its direction, which Ascending and Descending set.
     pub(super) fn pick_sort_column(&mut self, column: SortColumn, cx: &mut Context<Self>) {
         if self.sort.column == column {
             return;
         }
-        let sort = self.sort.toggled(column);
+        let sort = self.sort.picked(column);
         self.set_sort(sort, cx);
     }
 
@@ -271,7 +310,7 @@ impl Explorer {
         cx: &mut Context<Self>,
     ) -> impl IntoElement + use<> {
         let sort = self.sort;
-        let choices = sort_choices();
+        let choices = sort_choices(sort);
         let mark =
             |choice: Choice| self.flyout_mark(choices.iter().position(|c| *c == choice), window);
         let columns: Vec<AnyElement> = SORT_COLUMNS
@@ -291,15 +330,10 @@ impl Explorer {
         let directions: Vec<AnyElement> = [true, false]
             .into_iter()
             .map(|ascending| {
-                let (key, label) = if ascending {
-                    ("ascending", t!("settings.ascending"))
-                } else {
-                    ("descending", t!("settings.descending"))
-                };
                 choice_row(
                     ("sort-order", usize::from(ascending)).into(),
-                    format!("sort-{key}"),
-                    label,
+                    format!("sort-{}", direction_key(ascending)),
+                    direction_label(ascending),
                     (
                         sort.ascending == ascending,
                         mark(Choice::SortOrder(ascending)),
@@ -318,17 +352,72 @@ impl Explorer {
             .w(panel_w())
             .p(theme::s_8())
             .flex()
-            .flex_col()
-            .gap(theme::s_2())
+            .gap(theme::s_8())
             .rounded(theme::r_12())
             .bg(theme::overlay())
             .shadow(theme::elev_3())
             .text_size(theme::fs_14())
             .text_color(theme::text())
-            .child(super::viewopts::section_label(t!("settings.sort_by")))
-            .children(columns)
-            .child(div().my(theme::s_4()).h(px(1.)).bg(theme::line()))
-            .children(directions)
+            .child(
+                section()
+                    .child(super::viewopts::section_label(t!("settings.sort_by")))
+                    .children(columns)
+                    .child(divider())
+                    .children(directions),
+            )
+            .child(self.then_section(&choices, window, cx))
+    }
+
+    /// The flyout's "Then by" section: None and the other columns, then the second key's
+    /// directions while there is one.
+    fn then_section(
+        &self,
+        choices: &[Choice],
+        window: &Window,
+        cx: &mut Context<Self>,
+    ) -> gpui::Div {
+        let mark =
+            |choice: Choice| self.flyout_mark(choices.iter().position(|c| *c == choice), window);
+        let second = self.sort.then[0];
+        let columns = then_columns(self.sort).map(|column| {
+            let (ix, key, label) = column.map_or_else(
+                || (0, "none", t!("settings.then_by_none")),
+                |c| (c as usize + 1, column_key(c), column_label(c)),
+            );
+            choice_row(
+                ("then-by", ix).into(),
+                format!("then-by-{key}"),
+                label,
+                (
+                    second.map(|k| k.column) == column,
+                    mark(Choice::ThenBy(column)),
+                ),
+                cx.listener(move |this, _: &ClickEvent, _, cx| {
+                    this.pick_second_column(column, cx);
+                }),
+            )
+        });
+        let section = section()
+            .child(super::viewopts::section_label(t!("settings.then_by")))
+            .children(columns.collect::<Vec<_>>());
+        let Some(second) = second else {
+            return section;
+        };
+        let directions = [true, false].map(|ascending| {
+            choice_row(
+                ("then-order", usize::from(ascending)).into(),
+                format!("then-{}", direction_key(ascending)),
+                direction_label(ascending),
+                (
+                    second.ascending == ascending,
+                    mark(Choice::ThenOrder(ascending)),
+                ),
+                cx.listener(move |this, _: &ClickEvent, _, cx| {
+                    this.pick_second_direction(ascending, cx);
+                }),
+            )
+        });
+        section.child(divider()).children(directions)
     }
 }
 

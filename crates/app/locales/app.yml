@@ -3340,6 +3340,30 @@ settings.search_history_none:
   es: Aún no hay historial
   pt-BR: Sem histórico ainda
   ja: 履歴はまだありません
+settings.then_by:
+  en: "Then by"
+  zh-TW: "第二排序方式"
+  zh-CN: "第二排序方式"
+  de: Danach nach
+  es: Después por
+  pt-BR: Depois por
+  ja: 次の並べ替え
+settings.then_by_desc:
+  en: "Orders items that are the same in the first sort"
+  zh-TW: "排序方式相同的項目再依此排序"
+  zh-CN: "排序方式相同的项目再按此排序"
+  de: Sortiert Elemente, die bei der ersten Sortierung gleich sind
+  es: Ordena los elementos que son iguales en el primer orden
+  pt-BR: Ordena os itens que são iguais na primeira ordenação
+  ja: 最初の並べ替えで同じ項目をさらに並べ替えます
+settings.then_by_none:
+  en: "None"
+  zh-TW: "無"
+  zh-CN: "无"
+  de: Keine
+  es: Ninguno
+  pt-BR: Nenhum
+  ja: なし
 settings.sort_direction:
   en: "Order"
   zh-TW: "排序方向"
@@ -4031,13 +4055,13 @@ col.link_target:
   pt-BR: Destino do link
   ja: リンク先
 col.sort_hint:
-  en: "Shift+click to also sort by this"
-  zh-TW: "Shift+按一下：同時依此排序"
-  zh-CN: "Shift+单击：同时按此排序"
-  de: Umschalt+Klick, um auch danach zu sortieren
-  es: Mayús+clic para ordenar también por esta
-  pt-BR: Shift+clique para ordenar também por esta
-  ja: Shift+クリックでこの列も並べ替えに追加
+  en: "Shift+click to also sort by this; Ctrl+click to sort by this second"
+  zh-TW: "Shift+按一下：同時依此排序；Ctrl+按一下：設為第二排序"
+  zh-CN: "Shift+单击：同时按此排序；Ctrl+单击：设为第二排序"
+  de: Umschalt+Klick, um auch danach zu sortieren; Strg+Klick, um danach als Zweites zu sortieren
+  es: Mayús+clic para ordenar también por esta; Ctrl+clic para ordenar después por esta
+  pt-BR: Shift+clique para ordenar também por esta; Ctrl+clique para ordenar depois por esta
+  ja: Shift+クリックでこの列も並べ替えに追加、Ctrl+クリックで次の並べ替えに設定
 menu.reset_column_order:
   en: Reset column order
   zh-TW: 重設欄位順序
@@ -11276,6 +11300,14 @@ access.sort_by:
   es: "O"
   pt-BR: "O"
   ja: "O"
+access.then_by:
+  en: "T"
+  zh-TW: "T"
+  zh-CN: "T"
+  de: "N"
+  es: "P"
+  pt-BR: "D"
+  ja: "T"
 access.asc:
   en: "A"
   zh-TW: "A"

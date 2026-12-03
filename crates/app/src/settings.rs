@@ -10,7 +10,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::Duration;
 
-use arke_core::sort::{SortColumn, SortSpec};
+use arke_core::sort::{SortColumn, SortKey, SortSpec};
 use gpui::{App, AppContext, Context, Entity, Global, Subscription, Task};
 use serde::{Deserialize, Serialize};
 
@@ -118,6 +118,7 @@ mod lenient {
         material,
         start_location,
         sort_by,
+        then_by,
         folders,
         default_view,
         nav_scope,
@@ -939,6 +940,11 @@ pub(crate) struct Settings {
     #[serde(deserialize_with = "lenient::sort_by")]
     pub(crate) sort_by: SortBy,
     pub(crate) sort_descending: bool,
+    /// Default second sort key, compared when the first ties; `None` sorts by [`Self::sort_by`]
+    /// alone. Ignored when it is the same column as [`Self::sort_by`].
+    #[serde(deserialize_with = "lenient::then_by")]
+    pub(crate) then_by: Option<SortBy>,
+    pub(crate) then_descending: bool,
     #[serde(deserialize_with = "lenient::folders")]
     pub(crate) folders: FolderOrder,
     /// View mode for new tabs.
@@ -1187,6 +1193,8 @@ impl Default for Settings {
             network_thumbnails: false,
             sort_by: SortBy::default(),
             sort_descending: false,
+            then_by: None,
+            then_descending: false,
             folders: FolderOrder::default(),
             default_view: ViewMode::default(),
             remember_folder_views: true,
@@ -1270,12 +1278,22 @@ const NET_PLACES_MAX: usize = 6;
 impl Settings {
     /// Default sort from settings.
     pub(crate) fn default_sort(&self) -> SortSpec {
-        SortSpec::by(
+        let mut spec = SortSpec::by(
             self.sort_by.column(),
             !self.sort_descending,
             self.folders == FolderOrder::Mixed,
         )
-        .with_always_first(self.folders == FolderOrder::AlwaysFirst)
+        .with_always_first(self.folders == FolderOrder::AlwaysFirst);
+        spec.then[0] = self.second_sort().map(|by| SortKey {
+            column: by.column(),
+            ascending: !self.then_descending,
+        });
+        spec
+    }
+
+    /// The second sort column in effect: none when it is the first column again.
+    pub(crate) fn second_sort(&self) -> Option<SortBy> {
+        self.then_by.filter(|by| *by != self.sort_by)
     }
 
     pub(crate) fn remember(&mut self, path: &Path) {
@@ -2219,6 +2237,32 @@ mod tests {
         bytes.extend_from_slice(br#"{"global_search": true, "show_hidden": true}"#);
         let s = parse_settings(&bytes, Path::new("settings.json")).unwrap();
         assert!(s.global_search && s.show_hidden);
+    }
+
+    /// "Then by" reaches the sort spec as its second key; none, the first column again or a value
+    /// this version doesn't know leave one key.
+    #[test]
+    fn then_by_is_read_and_reaches_the_sort_spec() {
+        let path = Path::new("settings.json");
+        let load = |json: &[u8]| parse_settings(json, path).unwrap();
+        let s = load(br#"{"sort_by": "type", "then_by": "size", "then_descending": true}"#);
+        assert_eq!(s.then_by, Some(SortBy::Size));
+        let spec = s.default_sort();
+        assert_eq!(
+            spec.then,
+            [
+                Some(SortKey {
+                    column: SortColumn::Size,
+                    ascending: false
+                }),
+                None
+            ]
+        );
+        assert_eq!(load(b"{}").default_sort().key_count(), 1, "none by default");
+        let same = load(br#"{"sort_by": "size", "then_by": "size"}"#);
+        assert_eq!(same.default_sort().key_count(), 1, "the same column twice");
+        let unknown = load(br#"{"then_by": "hologram"}"#);
+        assert_eq!(unknown.then_by, None);
     }
 
     /// #499: "first", as 0.10 saved it, now means "before files" (File Explorer); "always_first" is

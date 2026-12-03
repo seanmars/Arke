@@ -270,7 +270,8 @@ mod access_tests {
         ("view_sub", "view_details view_icons view_columns"),
         ("new_bg", "new_folder new_text"),
         ("new_in", "new_file_in new_folder_in"),
-        ("sort_sub", "asc desc"),
+        ("sort_sub", "asc desc then_by"),
+        ("then_sub", "asc desc"),
         (
             "path",
             "copy_address copy_as_path edit_address clear_history",
@@ -306,7 +307,8 @@ mod access_tests {
          undo_op=menu.undo_op redo_op=menu.redo_op refresh=menu.refresh \
          open_explorer=menu.open_in_explorer view=menu.view view_details=menu.view_details \
          view_icons=view.icons view_columns=settings.view_columns sort_by=settings.sort_by \
-         asc=settings.ascending desc=settings.descending copy_address=menu.copy_address \
+         then_by=settings.then_by asc=settings.ascending desc=settings.descending \
+         copy_address=menu.copy_address \
          copy_as_path=menu.copy_as_path edit_address=menu.edit_address \
          clear_history=menu.clear_history reset_cols=menu.reset_column_order \
          drop_move=dnd.menu_move drop_copy=dnd.menu_copy drop_shortcut=dnd.menu_shortcut \

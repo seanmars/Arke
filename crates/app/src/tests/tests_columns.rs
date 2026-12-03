@@ -65,7 +65,8 @@ fn key(view: &Entity<Explorer>, cx: &mut VisualTestContext, col: Col) -> Option<
 }
 
 /// Plain click sorts by one column; Shift+click adds the next key (and flips it when clicked
-/// again); a plain click goes back to one key. The keys are remembered for the folder.
+/// again); a plain click on the second key's column swaps the two keys. The keys are remembered
+/// for the folder.
 #[gpui::test]
 fn shift_click_adds_sort_keys(cx: &mut TestAppContext) {
     let fs = FakeFs::new();
@@ -107,12 +108,14 @@ fn shift_click_adds_sort_keys(cx: &mut TestAppContext) {
     wait_until(cx, &view, "type, then smallest first", |v| {
         names(v) == ["c.jpg", "d.jpg", "a.txt", "b.txt"]
     });
+    // A plain click on the second key's header swaps the two keys, each with its direction
     click_header(&view, cx, Col::Size, Modifiers::none());
-    wait_until(cx, &view, "size alone", |v| {
-        names(v) == ["d.jpg", "b.txt", "c.jpg", "a.txt"]
+    wait_until(cx, &view, "smallest first, then type", |v| {
+        names(v) == ["c.jpg", "a.txt", "d.jpg", "b.txt"]
     });
-    assert_eq!(key(&view, cx, Col::Type), None);
-    assert_eq!(view.update(cx, |v, _| v.sort.key_count()), 1);
+    assert_eq!(key(&view, cx, Col::Size), Some((0, true)));
+    assert_eq!(key(&view, cx, Col::Type), Some((1, true)));
+    assert_eq!(view.update(cx, |v, _| v.sort.key_count()), 2);
 }
 
 /// Dragging a header onto another moves it there, saved in settings.

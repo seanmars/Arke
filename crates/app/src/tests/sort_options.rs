@@ -190,6 +190,8 @@ fn the_background_menu_sorts_the_list(cx: &mut TestAppContext) {
                 "—".to_owned(),
                 t!("settings.ascending").into_owned(),
                 t!("settings.descending").into_owned(),
+                "—".to_owned(),
+                format!("{} ›", t!("settings.then_by")),
             ]
         ))
     );
@@ -223,4 +225,164 @@ fn the_background_menu_sorts_the_list(cx: &mut TestAppContext) {
             t!("settings.ascending").into_owned()
         ]
     );
+}
+
+fn change_settings(cx: &mut VisualTestContext, f: impl FnOnce(&mut crate::settings::Settings)) {
+    cx.update(|_, cx| {
+        crate::settings::SettingsStore::global(cx).update(cx, |s, cx| s.update(f, cx));
+    });
+    cx.run_until_parked();
+}
+
+/// Whether `first` is listed before `second`.
+fn before(v: &Explorer, first: &str, second: &str) -> bool {
+    let names = names(v);
+    let at = |n: &str| names.iter().position(|x| x == n);
+    at(first) < at(second)
+}
+
+fn keys(view: &Entity<Explorer>, cx: &mut VisualTestContext) -> Vec<(SortColumn, bool)> {
+    view.update(cx, |v, _| {
+        v.sort.keys().map(|k| (k.column, k.ascending)).collect()
+    })
+}
+
+fn pick(view: &Entity<Explorer>, cx: &mut VisualTestContext, command: MenuCommand) {
+    right_click(view, cx, None);
+    run_command(view, cx, command);
+}
+
+/// Clicks a Details column header (`details-header-<column>`) with `modifiers`.
+fn click_header(cx: &mut VisualTestContext, id: &'static str, modifiers: Modifiers) {
+    cx.update(|window, _| window.refresh());
+    cx.run_until_parked();
+    let bounds = cx
+        .debug_bounds(id)
+        .unwrap_or_else(|| panic!("{id} should be drawn"));
+    cx.simulate_click(bounds.center(), modifiers);
+    cx.run_until_parked();
+}
+
+const CTRL: Modifiers = Modifiers {
+    control: true,
+    alt: false,
+    shift: false,
+    platform: false,
+    function: false,
+};
+
+/// The default "Then by" orders items the first sort can't tell apart. A tab keeps its second
+/// key when another column is picked; picking the second key's column swaps the two.
+#[gpui::test]
+fn the_default_second_sort_breaks_ties(cx: &mut TestAppContext) {
+    let (view, cx) = sized_folder(cx);
+    // a.txt and b.txt have the same type; by size, largest first, b comes before a
+    change_settings(cx, |s| {
+        s.sort_by = crate::settings::SortBy::Type;
+        s.then_by = Some(crate::settings::SortBy::Size);
+        s.then_descending = true;
+    });
+    wait_until(cx, &view, "b before a", |v| before(v, "b.txt", "a.txt"));
+    assert_eq!(
+        keys(&view, cx),
+        [(SortColumn::Type, true), (SortColumn::Size, false)]
+    );
+
+    pick(&view, cx, MenuCommand::SortBy(SortColumn::Name));
+    assert_eq!(
+        keys(&view, cx),
+        [(SortColumn::Name, true), (SortColumn::Size, false)],
+        "by name, then still by size"
+    );
+    pick(&view, cx, MenuCommand::SortBy(SortColumn::Type));
+    wait_until(cx, &view, "b before a again", |v| {
+        before(v, "b.txt", "a.txt")
+    });
+    pick(&view, cx, MenuCommand::SortBy(SortColumn::Size));
+    assert_eq!(
+        keys(&view, cx),
+        [(SortColumn::Size, false), (SortColumn::Type, true)],
+        "the two keys swap"
+    );
+}
+
+/// Ctrl+click on a header: a new column becomes the second key; on the second key's column the
+/// first click flips it (whatever its direction) and the next removes it; on the primary column
+/// the two keys swap.
+#[gpui::test]
+fn ctrl_click_on_a_header_sets_the_second_key(cx: &mut TestAppContext) {
+    let (view, cx) = sized_folder(cx);
+    click_header(cx, "details-header-size", CTRL);
+    assert_eq!(
+        keys(&view, cx),
+        [(SortColumn::Name, true), (SortColumn::Size, false)]
+    );
+    click_header(cx, "details-header-size", CTRL);
+    assert_eq!(keys(&view, cx)[1], (SortColumn::Size, true), "flipped");
+    click_header(cx, "details-header-size", CTRL);
+    assert_eq!(keys(&view, cx), [(SortColumn::Name, true)], "removed");
+
+    // Set ascending from the menu (not Size's own direction): the first Ctrl+click still flips
+    pick(&view, cx, MenuCommand::ThenBy(Some(SortColumn::Size)));
+    pick(&view, cx, MenuCommand::ThenDirection(true));
+    assert_eq!(keys(&view, cx)[1], (SortColumn::Size, true));
+    click_header(cx, "details-header-size", CTRL);
+    assert_eq!(
+        keys(&view, cx)[1],
+        (SortColumn::Size, false),
+        "flipped first"
+    );
+    // Another change in between starts over: the next Ctrl+click flips again
+    click_header(cx, "details-header-name", Modifiers::none());
+    click_header(cx, "details-header-size", CTRL);
+    assert_eq!(
+        keys(&view, cx),
+        [(SortColumn::Name, false), (SortColumn::Size, true)]
+    );
+    click_header(cx, "details-header-size", CTRL);
+    assert_eq!(keys(&view, cx).len(), 1, "removed");
+
+    click_header(cx, "details-header-modified", CTRL);
+    click_header(cx, "details-header-name", CTRL);
+    assert_eq!(
+        keys(&view, cx),
+        [(SortColumn::Modified, false), (SortColumn::Name, false)],
+        "the primary swaps with the second"
+    );
+}
+
+/// The flyout's "Then by" section: None and every column but the primary; the directions show
+/// once there is a second key. The background menu's "Then by" submenu does the same.
+#[gpui::test]
+fn the_sort_flyout_sets_the_second_key(cx: &mut TestAppContext) {
+    let (view, cx) = sized_folder(cx);
+    click(cx, "sort-options");
+    cx.update(|window, _| window.refresh());
+    cx.run_until_parked();
+    assert!(cx.debug_bounds("then-by-none").is_some());
+    assert!(cx.debug_bounds("then-by-size").is_some());
+    assert!(
+        cx.debug_bounds("then-by-name").is_none(),
+        "not the primary column"
+    );
+    assert!(cx.debug_bounds("then-ascending").is_none());
+
+    click(cx, "sort-by-type");
+    click(cx, "then-by-size");
+    wait_until(cx, &view, "b before a", |v| before(v, "b.txt", "a.txt"));
+    click(cx, "then-ascending");
+    wait_until(cx, &view, "a before b", |v| before(v, "a.txt", "b.txt"));
+    assert_eq!(
+        keys(&view, cx),
+        [(SortColumn::Type, true), (SortColumn::Size, true)]
+    );
+    assert!(is_open(&view, cx), "stays open");
+    click(cx, "then-by-none");
+    assert_eq!(keys(&view, cx), [(SortColumn::Type, true)]);
+    cx.simulate_keystrokes("escape");
+
+    pick(&view, cx, MenuCommand::ThenBy(Some(SortColumn::Modified)));
+    assert_eq!(keys(&view, cx)[1], (SortColumn::Modified, false));
+    pick(&view, cx, MenuCommand::ThenBy(None));
+    assert_eq!(keys(&view, cx).len(), 1);
 }

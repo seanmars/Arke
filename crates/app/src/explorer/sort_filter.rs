@@ -38,6 +38,50 @@ fn sort_entries(
 }
 
 impl Explorer {
+    /// Ctrl+click on a header: `column` becomes the second key ([`SortSpec::second_toggled`]).
+    /// On the second key's column the first click flips it and the next one removes it.
+    pub(super) fn ctrl_sort(&mut self, column: SortColumn, cx: &mut Context<Self>) {
+        let on_second = self.sort.then[0].is_some_and(|k| k.column == column);
+        if on_second && self.second_flip == Some(self.sort) {
+            self.set_sort(self.sort.second_removed(), cx);
+            return;
+        }
+        let sort = self.sort.second_toggled(column);
+        self.set_sort(sort, cx);
+        if on_second {
+            self.second_flip = Some(sort);
+        }
+    }
+
+    /// "Then by" picked in the Sort flyout or menu: a column as the second key, or none.
+    pub(super) fn pick_second_column(
+        &mut self,
+        column: Option<SortColumn>,
+        cx: &mut Context<Self>,
+    ) {
+        let sort = match column {
+            None => self.sort.without_second(),
+            Some(c) if self.sort.then[0].is_some_and(|k| k.column == c) => return,
+            Some(c) => self.sort.second_toggled(c),
+        };
+        if sort != self.sort {
+            self.set_sort(sort, cx);
+        }
+    }
+
+    /// The second key's direction picked in the Sort flyout or menu.
+    pub(super) fn pick_second_direction(&mut self, ascending: bool, cx: &mut Context<Self>) {
+        let Some(second) = self.sort.then[0].filter(|k| k.ascending != ascending) else {
+            return;
+        };
+        let mut sort = self.sort;
+        sort.then[0] = Some(arke_core::SortKey {
+            ascending,
+            ..second
+        });
+        self.set_sort(sort, cx);
+    }
+
     /// The user picked a sort (column header): show it and remember it for this folder.
     pub(crate) fn set_sort(&mut self, sort: SortSpec, cx: &mut Context<Self>) {
         self.apply_sort(sort, cx);
@@ -62,6 +106,7 @@ impl Explorer {
     /// Shows the list in `sort` without recording it anywhere (defaults, remembered views).
     pub(super) fn apply_sort(&mut self, sort: SortSpec, cx: &mut Context<Self>) {
         self.sort = sort;
+        self.second_flip = None;
         self.tree_resort();
         self.parent_resort();
         self.ensure_sorted(cx);

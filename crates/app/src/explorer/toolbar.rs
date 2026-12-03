@@ -310,6 +310,10 @@ pub(super) enum Choice {
     SortBy(arke_core::SortColumn),
     /// Sort: ascending (`true`) or descending.
     SortOrder(bool),
+    /// Sort: the second key's column, or none.
+    ThenBy(Option<arke_core::SortColumn>),
+    /// Sort: the second key ascending (`true`) or descending.
+    ThenOrder(bool),
     /// View options: a layout.
     Layout(ViewMode),
     /// View options: the icon size slider.
@@ -362,7 +366,7 @@ impl Explorer {
     /// The open flyout's choices, in order; none while neither is open.
     pub(super) fn flyout_choices(&self) -> Vec<Choice> {
         if self.sort_options.is_open() {
-            super::sortopts::sort_choices()
+            super::sortopts::sort_choices(self.sort)
         } else if self.view_options.is_open() {
             self.view_choices()
         } else {
@@ -512,6 +516,8 @@ impl Explorer {
         match choice {
             Choice::SortBy(column) => self.pick_sort_column(column, cx),
             Choice::SortOrder(ascending) => self.pick_sort_direction(ascending, cx),
+            Choice::ThenBy(column) => self.pick_second_column(column, cx),
+            Choice::ThenOrder(ascending) => self.pick_second_direction(ascending, cx),
             Choice::Layout(ViewMode::Details) => {
                 self.view_details(&super::ViewDetails, window, cx);
             }

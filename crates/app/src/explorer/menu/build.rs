@@ -406,6 +406,58 @@ impl Explorer {
         }
     }
 
+    /// "Sort by › Then by": the Sort flyout's second key choices, None first; its directions only
+    /// while there is a second key.
+    fn then_submenu(sort: arke_core::SortSpec) -> MenuEntry {
+        use MenuCommand as C;
+        let second = sort.then[0];
+        let mut children: Vec<MenuEntry> = crate::explorer::sortopts::then_columns(sort)
+            .map(|column| {
+                let label = column.map_or_else(
+                    || t!("settings.then_by_none"),
+                    crate::explorer::sortopts::column_label,
+                );
+                checked_item(
+                    label,
+                    None,
+                    C::ThenBy(column),
+                    second.map(|k| k.column) == column,
+                )
+            })
+            .collect();
+        if let Some(second) = second {
+            children.extend([
+                MenuEntry::Separator,
+                checked_item(
+                    lab("asc", t!("settings.ascending")),
+                    None,
+                    C::ThenDirection(true),
+                    second.ascending,
+                ),
+                checked_item(
+                    lab("desc", t!("settings.descending")),
+                    None,
+                    C::ThenDirection(false),
+                    !second.ascending,
+                ),
+            ]);
+        }
+        let label = t!("settings.then_by");
+        let access = own_access("then_by", &label, None);
+        MenuEntry::Submenu {
+            label: label.into(),
+            access,
+            enabled: true,
+            icon: None,
+            glyph: None,
+            children,
+            shell: false,
+            lazy: None,
+            key: None,
+            pin: None,
+        }
+    }
+
     /// Background menu "Sort by": the Sort button's choices (#179), so Icons and Columns, which
     /// have no headers, can be sorted from here too.
     fn sort_submenu(&self) -> MenuEntry {
@@ -436,6 +488,8 @@ impl Explorer {
                 C::SortDirection(false),
                 !sort.ascending,
             ),
+            MenuEntry::Separator,
+            Self::then_submenu(sort),
         ]);
         let label = t!("settings.sort_by");
         let access = own_access("sort_by", &label, None);
@@ -971,6 +1025,8 @@ fn pref_key(entry: &MenuEntry) -> Option<&'static str> {
             | C::ViewColumns
             | C::SortBy(_)
             | C::SortDirection(_)
+            | C::ThenBy(_)
+            | C::ThenDirection(_)
             | C::Refresh => Some("view"),
             C::KeepOnDevice | C::FreeUpSpace => Some("cloud"),
             C::AddToShelf => Some("shelf"),

@@ -169,6 +169,10 @@ pub(crate) enum MenuCommand {
     SortBy(arke_core::SortColumn),
     /// Background menu "Sort by": ascending (`true`) or descending.
     SortDirection(bool),
+    /// Background menu "Sort by › Then by": the second key's column, or none.
+    ThenBy(Option<arke_core::SortColumn>),
+    /// Background menu "Sort by › Then by": the second key ascending (`true`) or descending.
+    ThenDirection(bool),
     RevealInExplorer,
     MoreOptions,
     /// Pin or unpin (the current folder if nothing is selected). Goes to the tiles if one is free,

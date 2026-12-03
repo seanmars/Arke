@@ -760,6 +760,9 @@ pub(crate) struct Explorer {
     /// workspace.
     pub(crate) locked: bool,
     pub(crate) sort: SortSpec,
+    /// The sort a Ctrl+click on the second key's header turned: another Ctrl+click on it while
+    /// the sort is still this removes the second key. Any other sort change clears it.
+    second_flip: Option<SortSpec>,
     /// Per-folder view memory as this tab sees it (`explorer/folder_view.rs`).
     folder_view: folder_view::State,
     /// The display settings this pane follows (`on_settings_changed` keeps them).
@@ -1119,6 +1122,7 @@ impl Explorer {
             global_nav: None,
             locked: false,
             sort: defaults.0,
+            second_flip: None,
             // A benchmark measures a fixed view, never one saved by the user
             folder_view: folder_view::State::new(
                 settings.read(cx).settings.remember_folder_views && bench.is_none(),

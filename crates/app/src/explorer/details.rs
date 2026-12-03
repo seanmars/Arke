@@ -280,7 +280,7 @@ impl Explorer {
             .pl(theme::list_inset())
             .mr(theme::s_8())
             .overflow_hidden()
-            .text_size(theme::fs_12())
+            .text_size(theme::fs_list_detail())
             .text_color(theme::text_muted())
             // Moved with the list when it scrolls sideways (see `SideScroll`).
             .child(SideScroll {
@@ -524,7 +524,7 @@ impl Explorer {
         }
         // The header: its label (semibold, as the primary sort key draws it) with room for the
         // sort arrow and the key's place.
-        let mut header = measure(&col.label(), theme::fs_12(), theme::FW_STRONG)
+        let mut header = measure(&col.label(), theme::fs_list_detail(), theme::FW_STRONG)
             + (theme::s_4() + theme::icon_sm()) * 2.;
         if col == Col::Name {
             header += self.name_lead(self.tree_active().then_some(0));
@@ -583,7 +583,7 @@ impl Explorer {
                     let badge = self
                         .compare_mark(&entry.name)
                         .map_or(px(0.), |_| theme::s_12() + crate::theme::scaled_px(64.));
-                    self.name_lead(depth) + text_w(&name, theme::fs_14()) + badge
+                    self.name_lead(depth) + text_w(&name, theme::fs_list()) + badge
                 }
                 Col::Modified | Col::Created => {
                     let time = if col == Col::Modified {
@@ -593,19 +593,22 @@ impl Explorer {
                     };
                     text_w(
                         &self.date_text(time, crate::prefs::full_dates()),
-                        theme::fs_12(),
+                        theme::fs_list_detail(),
                     )
                 }
                 Col::Size => {
                     let text =
                         super::view::cells::size_text(entry, self.folder_size(&entry.name)).0;
-                    text_w(&text, theme::fs_14())
+                    text_w(&text, theme::fs_list())
                 }
-                Col::Type => text_w(&arke_core::format::type_label(entry), theme::fs_12()),
-                Col::Extension => text_w(&shown_extension(entry), theme::fs_12()),
-                Col::Attributes => text_w(entry.attribute_letters(), theme::fs_12()),
+                Col::Type => text_w(
+                    &arke_core::format::type_label(entry),
+                    theme::fs_list_detail(),
+                ),
+                Col::Extension => text_w(&shown_extension(entry), theme::fs_list_detail()),
+                Col::Attributes => text_w(entry.attribute_letters(), theme::fs_list_detail()),
                 Col::LinkTarget => match self.details.link_targets.targets.get(&entry.name) {
-                    Some(LinkState::Known(target)) => text_w(target, theme::fs_12()),
+                    Some(LinkState::Known(target)) => text_w(target, theme::fs_list_detail()),
                     _ => px(0.),
                 },
                 // Only search results have it.
@@ -635,15 +638,19 @@ impl Explorer {
             };
             let entry = &hit.entry;
             widths.push(match col {
-                Col::Name => self.name_lead(None) + text_w(&entry.name, theme::fs_14()),
-                Col::Modified => text_w(&self.date_text(entry.modified, true), theme::fs_12()),
+                Col::Name => self.name_lead(None) + text_w(&entry.name, theme::fs_list()),
+                Col::Modified => text_w(
+                    &self.date_text(entry.modified, true),
+                    theme::fs_list_detail(),
+                ),
                 Col::Location => text_w(
                     &super::view::cells::hit_location(base.as_deref(), hit),
-                    theme::fs_12(),
+                    theme::fs_list_detail(),
                 ),
-                Col::Size if !entry.is_dir_like() => {
-                    text_w(&arke_core::format::format_size(entry.size), theme::fs_14())
-                }
+                Col::Size if !entry.is_dir_like() => text_w(
+                    &arke_core::format::format_size(entry.size),
+                    theme::fs_list(),
+                ),
                 _ => px(0.),
             });
         }
@@ -700,7 +707,7 @@ impl Explorer {
             Some(LinkState::Reading) => div()
                 .w(crate::prefs::width(Col::LinkTarget))
                 .flex_none()
-                .text_size(theme::fs_12())
+                .text_size(theme::fs_list_detail())
                 .text_color(theme::text_subtle())
                 .child("…")
                 .into_any_element(),
@@ -893,7 +900,7 @@ fn text_cell(col: Col, text: impl Into<SharedString>) -> AnyElement {
         .w(crate::prefs::width(col))
         .flex_none()
         .truncate()
-        .text_size(theme::fs_12())
+        .text_size(theme::fs_list_detail())
         .text_color(theme::text_muted())
         .child(text.into())
         .into_any_element()

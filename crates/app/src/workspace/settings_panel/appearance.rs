@@ -125,6 +125,16 @@ pub(super) fn draw(p: &Page<'_>, cx: &mut Context<SettingsPanel>) -> Vec<AnyElem
                 ),
             ))
             .child(sub_row(
+                t!("settings.list_text_size"),
+                choice(
+                    "list-text-size",
+                    &theme::LIST_TEXT_SIZES.map(|pct| (pct, Cow::Owned(format!("{pct}%")))),
+                    s.list_text_size,
+                    |st, v: u32| st.list_text_size = v,
+                    ui,
+                ),
+            ))
+            .child(sub_row(
                 t!("settings.list_density"),
                 choice(
                     "density",

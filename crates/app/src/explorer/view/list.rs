@@ -162,6 +162,8 @@ impl Explorer {
                 None => d.w_full(),
             })
             .h(height)
+            // Names and sizes inherit it; the other columns set `fs_list_detail`.
+            .text_size(theme::fs_list())
             .flex()
             .items_center()
             .pl(layout::row_pad_l())
@@ -517,7 +519,7 @@ impl Explorer {
                 // Two lines can't fit (long name with no break points): ellipsize the second line
                 // rather than clipping the sides.
                 .text_ellipsis()
-                .text_size(theme::fs_12())
+                .text_size(theme::fs_list_detail())
                 .child(self.shown_name_of(entry))
                 .on_mouse_down(
                     MouseButton::Left,
@@ -1036,7 +1038,7 @@ impl Explorer {
                                     .flex_1()
                                     .min_w_0()
                                     .truncate()
-                                    .text_size(theme::fs_12())
+                                    .text_size(theme::fs_list_detail())
                                     .text_color(theme::text_muted())
                                     .child(SharedString::from(line))
                             })),
@@ -1068,7 +1070,7 @@ impl Explorer {
         let rel = Arc::clone(rel);
         location_box(crate::prefs::width(crate::prefs::Col::Location))
             .debug_selector(move || format!("location:{rel}"))
-            .text_size(theme::fs_12())
+            .text_size(theme::fs_list_detail())
             .text_color(theme::text_muted())
             .cursor_pointer()
             .hover(|s| s.text_color(theme::text()).underline())

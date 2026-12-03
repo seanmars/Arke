@@ -452,7 +452,7 @@ pub(crate) fn date_cell(text: SharedString, width: Pixels) -> gpui::Div {
         .flex_none()
         // A narrow column cuts the text; it never draws over the next one.
         .truncate()
-        .text_size(theme::fs_12())
+        .text_size(theme::fs_list_detail())
         .text_color(theme::text_muted())
         .child(text)
 }

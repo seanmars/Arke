@@ -67,6 +67,86 @@ fn changing_the_interface_scale_applies_live(cx: &mut TestAppContext) {
     assert_eq!(theme::scale_pct(), 80);
 }
 
+/// The list text size grows the list's text and rows only: controls keep the interface
+/// scale's size. Out-of-range values are clamped.
+#[test]
+fn list_text_size_scales_only_the_list() {
+    // Another test may have left the interface scale changed: these sizes are at 100%.
+    theme::set_scale(100);
+    assert!(!theme::set_list_text(100), "100% is already the default");
+    assert_eq!(theme::fs_list(), theme::fs_14());
+    assert_eq!(theme::fs_list_detail(), theme::fs_12());
+    assert!(theme::set_list_text(150));
+    assert_eq!(theme::fs_list(), px(21.));
+    assert_eq!(theme::fs_list_detail(), px(18.));
+    assert_eq!(theme::list_scaled(theme::h_row()), px(48.));
+    assert_eq!(
+        theme::h_ctl(),
+        px(32.),
+        "controls don't follow the list text"
+    );
+    assert_eq!(theme::fs_14(), px(14.));
+    theme::set_list_text(1000);
+    assert_eq!(theme::list_text_pct(), 175);
+    theme::set_list_text(1);
+    assert_eq!(theme::list_text_pct(), 90);
+    theme::set_list_text(100);
+}
+
+/// The list text size is saved, and old files without it load at 100%.
+#[test]
+fn list_text_size_persists() {
+    let s = Settings {
+        list_text_size: 125,
+        ..Settings::default()
+    };
+    let json = serde_json::to_string(&s).unwrap();
+    let back: Settings = serde_json::from_str(&json).unwrap();
+    assert_eq!(back.list_text_size, 125);
+    let old: Settings = serde_json::from_str(r#"{"ui_scale":110}"#).unwrap();
+    assert_eq!(old.list_text_size, 100);
+}
+
+/// Changing the list text size in the settings store grows the open list's rows and tiles right
+/// away; the sidebar's rows stay as they are.
+#[gpui::test]
+fn changing_the_list_text_size_applies_live(cx: &mut TestAppContext) {
+    let fs = FakeFs::new();
+    fs.insert_dir(r"C:\t", vec![file("a.txt", 1)]);
+    let (ws, cx) = setup_workspace_with(cx, fs, Arc::default(), r"C:\t");
+    let view = ws.update(cx, |ws, _| ws.active_view().clone());
+    wait_until(cx, &view, "load", loaded(r"C:\t"));
+    cx.run_until_parked();
+    let row_before = view.update(cx, |v, _| v.row_height());
+    let tile_before = view.update(cx, |v, _| v.tile().h);
+    let drawn_before = cx.debug_bounds("row-0").expect("row drawn").size.height;
+    let side_before = theme::h_row_side();
+    let set = |cx: &mut VisualTestContext, pct: u32| {
+        cx.update(|_, cx| {
+            SettingsStore::global(cx)
+                .update(cx, |s, cx| s.update(|st| st.list_text_size = pct, cx));
+        });
+        cx.run_until_parked();
+    };
+    set(cx, 150);
+    assert_eq!(theme::list_text_pct(), 150);
+    assert_eq!(view.update(cx, |v, _| v.row_height()), row_before * 1.5);
+    let drawn_after = cx.debug_bounds("row-0").expect("row drawn").size.height;
+    assert_eq!(drawn_after, drawn_before * 1.5);
+    assert!(
+        view.update(cx, |v, _| v.tile().h) > tile_before,
+        "tiles grow for the names"
+    );
+    assert_eq!(
+        theme::h_row_side(),
+        side_before,
+        "the sidebar keeps its rows"
+    );
+    set(cx, 100);
+    assert_eq!(theme::list_text_pct(), 100);
+    assert_eq!(view.update(cx, |v, _| v.row_height()), row_before);
+}
+
 /// Dragging the sidebar's right edge resizes it within the limits and saves the
 /// width; a double-click on the edge brings the default back.
 #[gpui::test]

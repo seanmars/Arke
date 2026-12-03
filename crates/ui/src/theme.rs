@@ -156,6 +156,56 @@ scaled!(fs_20, 20.);
 // Page titles (Home, Settings), semibold.
 scaled!(fs_24, 24.);
 
+// --- List text size ---
+
+/// The file list's text size in percent, applied on top of the interface scale. Only the items
+/// (names, columns, their header, group headings) and their rows follow it; the rest of the
+/// window doesn't.
+static LIST_TEXT_PCT: AtomicU32 = AtomicU32::new(100);
+
+/// The list text sizes Settings offers, in percent.
+pub const LIST_TEXT_SIZES: [u32; 6] = [90, 100, 110, 125, 150, 175];
+
+/// Sets the list text size (percent). Returns whether it changed; every window repaints.
+pub fn set_list_text(pct: u32) -> bool {
+    let pct = pct.clamp(
+        LIST_TEXT_SIZES[0],
+        LIST_TEXT_SIZES[LIST_TEXT_SIZES.len() - 1],
+    );
+    if LIST_TEXT_PCT.swap(pct, Ordering::Relaxed) == pct {
+        return false;
+    }
+    LOOK.fetch_add(1, Ordering::Relaxed);
+    true
+}
+
+/// The list text size, in percent.
+pub fn list_text_pct() -> u32 {
+    LIST_TEXT_PCT.load(Ordering::Relaxed)
+}
+
+/// `len` grown (or shrunk) with the list text: a row's height, a column's default width.
+pub fn list_scaled(len: Pixels) -> Pixels {
+    len * (list_text_pct() as f32 / 100.)
+}
+
+/// An item's name and size in the file list: [`fs_14`] at the list text size.
+pub fn fs_list() -> Pixels {
+    list_scaled(fs_14())
+}
+
+/// An item's other columns (dates, type), the column header and a tile's name in the file list:
+/// [`fs_12`] at the list text size.
+pub fn fs_list_detail() -> Pixels {
+    list_scaled(fs_12())
+}
+
+/// How much a grid tile's two name lines grow at the list text size (negative below 100%): each
+/// line is its font size times the default line height (1.618).
+pub fn list_tile_name_growth() -> Pixels {
+    (fs_list_detail() - fs_12()) * (2. * 1.618)
+}
+
 // --- Spacing and heights (multiples of 4) ---
 
 scaled!(s_2, 2.);

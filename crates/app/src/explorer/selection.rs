@@ -217,14 +217,14 @@ impl Explorer {
     }
 
     /// Split panes are half width, so outside compact density their rows are tighter than the
-    /// density's.
+    /// density's. Rows grow with the list text size, so larger text still fits.
     pub(crate) fn row_height(&self) -> Pixels {
-        match self.display.density {
+        theme::list_scaled(match self.display.density {
             Density::Compact => theme::h_row_compact(),
             _ if self.pane.split => theme::h_row_tight(),
             Density::Standard => theme::h_row(),
             Density::Comfortable => theme::h_row_comfortable(),
-        }
+        })
     }
 
     pub(super) fn page_rows(&self, window: &Window) -> usize {

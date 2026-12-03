@@ -918,6 +918,8 @@ pub(crate) struct Settings {
     pub(crate) background_opacity: u8,
     /// Interface scale in percent (80..=150), on top of the Windows DPI scale.
     pub(crate) ui_scale: u32,
+    /// File list text size in percent (90..=175), on top of the interface scale.
+    pub(crate) list_text_size: u32,
     /// Dragged sidebar width at 100% scale; 0 is the default width.
     pub(crate) sidebar_width: f32,
     /// Height of the sidebar's places (favorites, This PC, Network) above the tabs, dragged on the
@@ -1175,6 +1177,7 @@ impl Default for Settings {
             background_image: None,
             background_opacity: 20,
             ui_scale: 100,
+            list_text_size: 100,
             sidebar_width: 0.,
             sidebar_split: 0.,
             show_hidden: false,

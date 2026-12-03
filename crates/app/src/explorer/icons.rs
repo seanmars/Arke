@@ -245,9 +245,14 @@ pub(crate) fn zoom(view: ViewMode, size: IconSize, steps: i32) -> Option<ZoomTar
 impl Explorer {
     /// The grid's tile metrics at the current icon size. Compact density draws the rows of tiles
     /// closer together, like File Explorer's compact view (#438): the tile loses the room left
-    /// under its two name lines (they still fit).
+    /// under its two name lines (they still fit). The tile's height follows its name lines at the
+    /// list text size.
     pub(crate) fn tile(&self) -> theme::Tile {
         let tile = self.icons.size.tile();
+        let tile = theme::Tile {
+            h: tile.h + theme::list_tile_name_growth(),
+            ..tile
+        };
         if self.display.density == crate::settings::Density::Compact {
             theme::Tile {
                 h: tile.h - theme::s_4(),

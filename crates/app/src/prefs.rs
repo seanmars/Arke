@@ -197,8 +197,10 @@ impl Col {
         })
     }
 
+    /// The column's width when the user hasn't sized it; it grows with the list text size, so the
+    /// larger text still fits.
     fn default_width(self) -> Pixels {
-        match self {
+        theme::list_scaled(match self {
             Self::Name => theme::col_name_max(),
             // Full date-times are longer.
             Self::Modified | Self::Created if full_dates() => px(180.),
@@ -209,7 +211,7 @@ impl Col {
             Self::Attributes => theme::col_attributes(),
             Self::LinkTarget => theme::col_link_target(),
             Self::Location => theme::col_location(),
-        }
+        })
     }
 
     /// Allowed width range

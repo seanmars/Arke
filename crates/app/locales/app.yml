@@ -2836,6 +2836,14 @@ settings.ui_scale:
   es: Escala de la interfaz
   pt-BR: Escala da interface
   ja: インターフェイスの拡大率
+settings.list_text_size:
+  en: List text size
+  zh-TW: 清單文字大小
+  zh-CN: 列表文字大小
+  de: Textgröße der Liste
+  es: Tamaño del texto de la lista
+  pt-BR: Tamanho do texto da lista
+  ja: 一覧の文字サイズ
 settings.list_density:
   en: List density
   zh-TW: 清單密度

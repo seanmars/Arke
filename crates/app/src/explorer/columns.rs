@@ -326,13 +326,13 @@ impl Explorer {
             .filter(|p| matches!(p.kind, PlaceKind::Drive { .. }))
     }
 
-    /// Height of a parent column row.
+    /// Height of a parent column row; it grows with the list text size, as the list's rows do.
     fn parent_row_h(&self) -> Pixels {
-        if self.display.density == Density::Compact {
+        theme::list_scaled(if self.display.density == Density::Compact {
             theme::h_row_compact()
         } else {
             theme::h_row_tight()
-        }
+        })
     }
 
     /// Asks for the side column's icons (queued after the middle column's) and returns the ones
@@ -589,6 +589,7 @@ impl Explorer {
                 )
                 .track_scroll(&parent.scroll)
                 .px(theme::s_8())
+                .text_size(theme::fs_list())
                 .flex_1(),
             )
             // A drag resting near its top or bottom scrolls it, as it does the current column.
@@ -921,7 +922,7 @@ fn parent_row_chrome(chevron: bool) -> Pixels {
 
 /// Width of a row's name as drawn.
 fn name_width(window: &Window, name: &str) -> Pixels {
-    super::details::text_width(window, name, theme::fs_14(), gpui::FontWeight::NORMAL)
+    super::details::text_width(window, name, theme::fs_list(), gpui::FontWeight::NORMAL)
 }
 
 fn chevron() -> impl IntoElement {

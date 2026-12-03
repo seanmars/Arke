@@ -260,12 +260,15 @@ fn dropping_a_tab_on_another_windows_tabs_moves_it_there(cx: &mut TestAppContext
     assert_eq!(windows.len(), 2);
     let (source, other) = (windows[0], windows[1]);
     assert_eq!(tabs_in(other, cx), [Some(p(r"C:\c"))]);
-    let (origin, slot) = other
-        .update(cx, |ws, window, _| {
-            (window.bounds().origin, ws.tab_slot_for_test(0))
-        })
+    let origin = other
+        .update(cx, |_, window, _| window.bounds().origin)
         .unwrap();
-    let slot = slot.expect("the other window's tab should be drawn");
+    let mut there = VisualTestContext::from_window(other.into(), &cx.cx);
+    there.update(|window, _| window.refresh());
+    there.run_until_parked();
+    let slot = there
+        .debug_bounds("tab-0")
+        .expect("the other window's tab should be drawn");
     assert!(origin.x > px(800.), "beside the first window: {origin:?}");
 
     // b dropped on the upper half of c over there: before it.
@@ -384,17 +387,14 @@ fn the_tab_menu_adds_and_removes_a_favorite(cx: &mut TestAppContext) {
     let add = t!("sidebar.add_favorite").into_owned();
     let remove = t!("sidebar.remove_favorite").into_owned();
 
-    let labels = ws.update(cx, |ws, cx| ws.tab_menu_labels_for_test(0, cx));
+    let labels = side_menus::tab_menu_labels(cx, 0);
     assert!(labels.contains(&add), "{labels:?}");
     let pins: Vec<&String> = labels
         .iter()
         .filter(|l| l.to_lowercase().contains("pin"))
         .collect();
     assert_eq!(pins, [&t!("sidebar.pin_tab").into_owned()], "{labels:?}");
-    ws.update_in(cx, |ws, window, cx| {
-        ws.run_tab_menu_for_test(0, &add, window, cx);
-    });
-    cx.run_until_parked();
+    side_menus::pick(cx, &add);
     assert_eq!(
         favorites(cx),
         Some(vec![p(r"C:\a"), p(r"C:\b"), p(r"C:\w")])
@@ -402,30 +402,24 @@ fn the_tab_menu_adds_and_removes_a_favorite(cx: &mut TestAppContext) {
     // It is on the tiles now: shown with its name.
     assert!(cx.debug_bounds("tile-slot-2").is_some());
 
-    let labels = ws.update(cx, |ws, cx| ws.tab_menu_labels_for_test(0, cx));
+    let labels = side_menus::tab_menu_labels(cx, 0);
     assert!(
         labels.contains(&remove) && !labels.contains(&add),
         "{labels:?}"
     );
-    ws.update_in(cx, |ws, window, cx| {
-        ws.run_tab_menu_for_test(0, &remove, window, cx);
-    });
-    cx.run_until_parked();
+    side_menus::pick(cx, &remove);
     assert_eq!(favorites(cx), Some(vec![p(r"C:\a"), p(r"C:\b")]));
 
     // Many tiles: it still goes on the tiles, last, and the menu says it is a favorite.
     let many: Vec<PathBuf> = (0..30).map(|n| p(&format!(r"C:\t{n}"))).collect();
     with_settings(cx, |s| s.favorites = Some(many.clone()));
-    ws.update_in(cx, |ws, window, cx| {
-        ws.run_tab_menu_for_test(0, &add, window, cx);
-    });
-    cx.run_until_parked();
+    side_menus::run_tab_menu(cx, 0, &add);
     let mut with_it = many;
     with_it.push(p(r"C:\w"));
     assert_eq!(favorites(cx), Some(with_it));
     let pinned = cx.update(|_, cx| SettingsStore::global(cx).read(cx).settings.pinned.clone());
     assert!(pinned.is_empty());
-    let labels = ws.update(cx, |ws, cx| ws.tab_menu_labels_for_test(0, cx));
+    let labels = side_menus::tab_menu_labels(cx, 0);
     assert!(labels.contains(&remove), "{labels:?}");
 }
 

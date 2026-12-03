@@ -475,6 +475,7 @@ impl Sidebar {
         ];
         let row = div()
             .id("open-recycle")
+            .debug_selector(|| "open-recycle".to_owned())
             .a11y(gpui::Role::TreeItem, t!("recycle.title"))
             .aria_selected(open)
             .h(theme::h_row_side())

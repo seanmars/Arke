@@ -1034,3 +1034,26 @@ fn the_favorites_are_a_list_by_default(cx: &mut TestAppContext) {
     assert!(!drawn(cx, "pin-tiles"), "no tiles");
     assert!(bounds(cx, "fav-row-1").top() < bounds(cx, "pin-row-0").top());
 }
+
+/// #686: Home at the top and Settings at the bottom start where the headings and the tabs do, so
+/// their icons and text sit on the same line down the whole sidebar.
+#[gpui::test]
+fn home_and_settings_line_up_with_the_headings_and_tabs(cx: &mut TestAppContext) {
+    let (_ws, cx) = window(cx);
+    change(cx, |st| st.pinned = vec![p("c")]);
+    refresh(cx);
+    let edge = bounds(cx, "pin-list-label").left();
+    for id in [
+        "open-home",
+        "open-settings",
+        "this-pc-header",
+        "tabs-header",
+        "tab-0",
+    ] {
+        assert_eq!(
+            bounds(cx, id).left(),
+            edge,
+            "{id} starts on the headings' line"
+        );
+    }
+}

@@ -4055,13 +4055,13 @@ col.link_target:
   pt-BR: Destino do link
   ja: リンク先
 col.sort_hint:
-  en: "Shift+click to also sort by this; Ctrl+click to sort by this second"
-  zh-TW: "Shift+按一下：同時依此排序；Ctrl+按一下：設為第二排序"
-  zh-CN: "Shift+单击：同时按此排序；Ctrl+单击：设为第二排序"
-  de: Umschalt+Klick, um auch danach zu sortieren; Strg+Klick, um danach als Zweites zu sortieren
-  es: Mayús+clic para ordenar también por esta; Ctrl+clic para ordenar después por esta
-  pt-BR: Shift+clique para ordenar também por esta; Ctrl+clique para ordenar depois por esta
-  ja: Shift+クリックでこの列も並べ替えに追加、Ctrl+クリックで次の並べ替えに設定
+  en: "Shift+click to also sort by this"
+  zh-TW: "Shift+按一下：同時依此排序"
+  zh-CN: "Shift+单击：同时按此排序"
+  de: Umschalt+Klick, um auch danach zu sortieren
+  es: Mayús+clic para ordenar también por esta
+  pt-BR: Shift+clique para ordenar também por esta
+  ja: Shift+クリックでこの列も並べ替えに追加
 menu.reset_column_order:
   en: Reset column order
   zh-TW: 重設欄位順序

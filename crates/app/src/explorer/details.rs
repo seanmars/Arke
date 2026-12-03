@@ -426,12 +426,7 @@ impl Explorer {
                     .hover(|s| s.text_color(theme::text()))
                     .tooltip_below(t!("col.sort_hint").into_owned())
                     .on_click(cx.listener(move |this, e: &ClickEvent, _, cx| {
-                        let modifiers = e.modifiers();
-                        if modifiers.control {
-                            this.ctrl_sort(column, cx);
-                            return;
-                        }
-                        let sort = if modifiers.shift {
+                        let sort = if e.modifiers().shift {
                             this.sort.shift_toggled(column)
                         } else {
                             this.sort.picked(column)

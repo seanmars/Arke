@@ -252,25 +252,6 @@ fn pick(view: &Entity<Explorer>, cx: &mut VisualTestContext, command: MenuComman
     run_command(view, cx, command);
 }
 
-/// Clicks a Details column header (`details-header-<column>`) with `modifiers`.
-fn click_header(cx: &mut VisualTestContext, id: &'static str, modifiers: Modifiers) {
-    cx.update(|window, _| window.refresh());
-    cx.run_until_parked();
-    let bounds = cx
-        .debug_bounds(id)
-        .unwrap_or_else(|| panic!("{id} should be drawn"));
-    cx.simulate_click(bounds.center(), modifiers);
-    cx.run_until_parked();
-}
-
-const CTRL: Modifiers = Modifiers {
-    control: true,
-    alt: false,
-    shift: false,
-    platform: false,
-    function: false,
-};
-
 /// The default "Then by" orders items the first sort can't tell apart. A tab keeps its second
 /// key when another column is picked; picking the second key's column swaps the two.
 #[gpui::test]
@@ -303,51 +284,6 @@ fn the_default_second_sort_breaks_ties(cx: &mut TestAppContext) {
         keys(&view, cx),
         [(SortColumn::Size, false), (SortColumn::Type, true)],
         "the two keys swap"
-    );
-}
-
-/// Ctrl+click on a header: a new column becomes the second key; on the second key's column the
-/// first click flips it (whatever its direction) and the next removes it; on the primary column
-/// the two keys swap.
-#[gpui::test]
-fn ctrl_click_on_a_header_sets_the_second_key(cx: &mut TestAppContext) {
-    let (view, cx) = sized_folder(cx);
-    click_header(cx, "details-header-size", CTRL);
-    assert_eq!(
-        keys(&view, cx),
-        [(SortColumn::Name, true), (SortColumn::Size, false)]
-    );
-    click_header(cx, "details-header-size", CTRL);
-    assert_eq!(keys(&view, cx)[1], (SortColumn::Size, true), "flipped");
-    click_header(cx, "details-header-size", CTRL);
-    assert_eq!(keys(&view, cx), [(SortColumn::Name, true)], "removed");
-
-    // Set ascending from the menu (not Size's own direction): the first Ctrl+click still flips
-    pick(&view, cx, MenuCommand::ThenBy(Some(SortColumn::Size)));
-    pick(&view, cx, MenuCommand::ThenDirection(true));
-    assert_eq!(keys(&view, cx)[1], (SortColumn::Size, true));
-    click_header(cx, "details-header-size", CTRL);
-    assert_eq!(
-        keys(&view, cx)[1],
-        (SortColumn::Size, false),
-        "flipped first"
-    );
-    // Another change in between starts over: the next Ctrl+click flips again
-    click_header(cx, "details-header-name", Modifiers::none());
-    click_header(cx, "details-header-size", CTRL);
-    assert_eq!(
-        keys(&view, cx),
-        [(SortColumn::Name, false), (SortColumn::Size, true)]
-    );
-    click_header(cx, "details-header-size", CTRL);
-    assert_eq!(keys(&view, cx).len(), 1, "removed");
-
-    click_header(cx, "details-header-modified", CTRL);
-    click_header(cx, "details-header-name", CTRL);
-    assert_eq!(
-        keys(&view, cx),
-        [(SortColumn::Modified, false), (SortColumn::Name, false)],
-        "the primary swaps with the second"
     );
 }
 

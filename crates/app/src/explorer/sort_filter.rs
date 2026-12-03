@@ -38,22 +38,8 @@ fn sort_entries(
 }
 
 impl Explorer {
-    /// Ctrl+click on a header: `column` becomes the second key ([`SortSpec::second_toggled`]).
-    /// On the second key's column the first click flips it and the next one removes it.
-    pub(super) fn ctrl_sort(&mut self, column: SortColumn, cx: &mut Context<Self>) {
-        let on_second = self.sort.then[0].is_some_and(|k| k.column == column);
-        if on_second && self.second_flip == Some(self.sort) {
-            self.set_sort(self.sort.second_removed(), cx);
-            return;
-        }
-        let sort = self.sort.second_toggled(column);
-        self.set_sort(sort, cx);
-        if on_second {
-            self.second_flip = Some(sort);
-        }
-    }
-
-    /// "Then by" picked in the Sort flyout or menu: a column as the second key, or none.
+    /// "Then by" picked in the Sort flyout or menu: a column as the second key
+    /// ([`SortSpec::with_second`]), or none.
     pub(super) fn pick_second_column(
         &mut self,
         column: Option<SortColumn>,
@@ -61,8 +47,7 @@ impl Explorer {
     ) {
         let sort = match column {
             None => self.sort.without_second(),
-            Some(c) if self.sort.then[0].is_some_and(|k| k.column == c) => return,
-            Some(c) => self.sort.second_toggled(c),
+            Some(c) => self.sort.with_second(c),
         };
         if sort != self.sort {
             self.set_sort(sort, cx);
@@ -106,7 +91,6 @@ impl Explorer {
     /// Shows the list in `sort` without recording it anywhere (defaults, remembered views).
     pub(super) fn apply_sort(&mut self, sort: SortSpec, cx: &mut Context<Self>) {
         self.sort = sort;
-        self.second_flip = None;
         self.tree_resort();
         self.parent_resort();
         self.ensure_sorted(cx);

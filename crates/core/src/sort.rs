@@ -242,20 +242,19 @@ impl SortSpec {
         Self::by(column, ascending, self.mixed).with_always_first(self.always_first)
     }
 
-    /// A plain click on a column header that keeps the second key. Clicking the primary column
-    /// flips its direction; clicking the second key's column swaps the two keys (each keeps its
-    /// direction); another column becomes the primary in its natural direction
-    /// ([`SortColumn::starts_ascending`]). A third key is dropped.
+    /// A plain click on a column header: it changes the primary key and keeps the keys after it.
+    /// Clicking the primary column flips its direction; clicking a later key's column swaps that
+    /// key with the primary (each keeps its direction); another column becomes the primary in its
+    /// natural direction ([`SortColumn::starts_ascending`]).
     #[must_use]
     pub fn picked(self, column: SortColumn) -> Self {
         let mut next = self;
-        next.then[1] = None;
         if self.column == column {
             next.ascending = !self.ascending;
-        } else if let Some(second) = self.then[0].filter(|k| k.column == column) {
-            next.column = second.column;
-            next.ascending = second.ascending;
-            next.then[0] = Some(self.primary_key());
+        } else if let Some(later) = next.then.iter_mut().flatten().find(|k| k.column == column) {
+            let key = std::mem::replace(later, self.primary_key());
+            next.column = key.column;
+            next.ascending = key.ascending;
         } else {
             next.column = column;
             next.ascending = column.starts_ascending();
@@ -263,31 +262,17 @@ impl SortSpec {
         next
     }
 
-    /// Ctrl+click on a column header: makes `column` the second key. On the primary column it
-    /// swaps the primary and second keys (nothing without a second key). On the second key's
-    /// column it flips its direction ([`Self::second_removed`] is the click after that). A third
-    /// key's column swaps places with the second. Another column replaces the second key, in its
-    /// natural direction.
+    /// The same spec with `column` as its second key ("Then by"). A third key's column swaps
+    /// places with the second (each keeps its direction); a column not in the sort replaces the
+    /// second key, in its natural direction. The primary column and the second key's own column
+    /// change nothing.
     #[must_use]
-    pub fn second_toggled(self, column: SortColumn) -> Self {
+    pub fn with_second(self, column: SortColumn) -> Self {
         let mut next = self;
-        match self.then {
-            [Some(second), _] if self.column == column => {
-                next.column = second.column;
-                next.ascending = second.ascending;
-                next.then[0] = Some(self.primary_key());
-            }
-            _ if self.column == column => {}
-            [Some(second), _] if second.column == column => {
-                next.then[0] = Some(SortKey {
-                    ascending: !second.ascending,
-                    ..second
-                });
-            }
-            [second, Some(third)] if third.column == column => {
-                next.then = [Some(third), second];
-            }
-            _ => {
+        match self.key_of(column) {
+            Some((0 | 1, _)) => {}
+            Some(_) => next.then.swap(0, 1),
+            None => {
                 next.then[0] = Some(SortKey {
                     column,
                     ascending: column.starts_ascending(),
@@ -295,13 +280,6 @@ impl SortSpec {
             }
         }
         next
-    }
-
-    /// The same spec without its second key; a third key moves up.
-    #[must_use]
-    pub const fn second_removed(mut self) -> Self {
-        self.then = [self.then[1], None];
-        self
     }
 
     /// The same spec sorted by its primary key alone.
@@ -319,28 +297,38 @@ impl SortSpec {
         }
     }
 
-    /// Shift+click on a column header: a column already in the sort flips its direction; a new one
-    /// is added as the next key (once there are [`MAX_SORT_KEYS`], it replaces the last one).
+    /// Shift+click on a column header. A column not in the sort is added as the next key, in its
+    /// natural direction (once there are [`MAX_SORT_KEYS`], it replaces the last one). The primary
+    /// column flips its direction. A later key's column goes on like a search header
+    /// ([`SearchSort::after_click`]): in its natural direction it flips, and the click after that
+    /// removes it (the keys after it move up).
     #[must_use]
     pub fn shift_toggled(self, column: SortColumn) -> Self {
         let mut next = self;
-        if self.column == column {
-            next.ascending = !next.ascending;
-            return next;
+        match self.key_of(column) {
+            Some((0, _)) => next.ascending = !self.ascending,
+            Some((ix, ascending)) if ascending == column.starts_ascending() => {
+                next.then[ix - 1] = Some(SortKey {
+                    column,
+                    ascending: !ascending,
+                });
+            }
+            Some((ix, _)) => {
+                next.then[ix - 1] = None;
+                next.then[ix - 1..].rotate_left(1);
+            }
+            None => {
+                let slot = self
+                    .then
+                    .iter()
+                    .position(Option::is_none)
+                    .unwrap_or(MAX_SORT_KEYS - 2);
+                next.then[slot] = Some(SortKey {
+                    column,
+                    ascending: column.starts_ascending(),
+                });
+            }
         }
-        if let Some(key) = next.then.iter_mut().flatten().find(|k| k.column == column) {
-            key.ascending = !key.ascending;
-            return next;
-        }
-        let slot = next
-            .then
-            .iter()
-            .position(Option::is_none)
-            .unwrap_or(MAX_SORT_KEYS - 2);
-        next.then[slot] = Some(SortKey {
-            column,
-            ascending: column.starts_ascending(),
-        });
         next
     }
 
@@ -1253,10 +1241,10 @@ mod tests {
         SortSpec::by(SortColumn::Type, true, false).shift_toggled(SortColumn::Size)
     }
 
-    /// A plain click keeps the second key: on another column, on the primary (flips) and on the
-    /// second (the two swap, each with its direction). A third key goes.
+    /// A plain click changes the primary and keeps the keys after it: on another column, on the
+    /// primary (flips) and on a later key (it swaps with the primary, each with its direction).
     #[test]
-    fn a_plain_click_keeps_the_second_key() {
+    fn a_plain_click_keeps_the_later_keys() {
         let size = key(SortColumn::Size, false);
         let by_name = type_then_size().picked(SortColumn::Name);
         assert_eq!(
@@ -1278,56 +1266,49 @@ mod tests {
             type_then_size(),
             "and back"
         );
-        let three = type_then_size().shift_toggled(SortColumn::Modified);
-        assert_eq!(three.picked(SortColumn::Name).key_count(), 2);
         let single = SortSpec::by(SortColumn::Type, true, false).picked(SortColumn::Size);
         assert_eq!(single, SortSpec::by(SortColumn::Size, false, false));
+
+        // A third key is kept the same way
+        let modified = key(SortColumn::Modified, false);
+        let three = type_then_size().shift_toggled(SortColumn::Modified);
+        assert_eq!(
+            three.picked(SortColumn::Name).keys().collect::<Vec<_>>(),
+            [key(SortColumn::Name, true), size, modified]
+        );
+        let third_first = three.picked(SortColumn::Modified);
+        assert_eq!(
+            third_first.keys().collect::<Vec<_>>(),
+            [modified, size, key(SortColumn::Type, true)]
+        );
+        assert_eq!(third_first.picked(SortColumn::Type), three, "and back");
     }
 
-    /// Ctrl+click: a new column becomes the second key; the second's column flips; the primary's
-    /// swaps with the second; a third's moves up. Removing the second key moves the third up.
+    /// "Then by": a new column becomes the second key; the primary's and the second's own column
+    /// change nothing; a third's swaps with the second. None leaves the primary alone.
     #[test]
-    fn ctrl_click_sets_the_second_key() {
-        let spec = type_then_size().second_toggled(SortColumn::Modified);
+    fn then_by_sets_the_second_key() {
+        let spec = type_then_size().with_second(SortColumn::Modified);
         assert_eq!(spec.then, [Some(key(SortColumn::Modified, false)), None]);
-        let flipped = spec.second_toggled(SortColumn::Modified);
-        assert_eq!(flipped.then[0], Some(key(SortColumn::Modified, true)));
-        assert_eq!(
-            flipped.second_toggled(SortColumn::Modified),
-            spec,
-            "and back"
-        );
-        let spec = spec.second_removed();
-        assert_eq!(spec.key_count(), 1);
-        assert_eq!(
-            spec.second_toggled(SortColumn::Type),
-            spec,
-            "the primary alone stays"
-        );
-
-        let swapped = type_then_size().second_toggled(SortColumn::Type);
-        assert_eq!(
-            swapped.keys().collect::<Vec<_>>(),
-            [key(SortColumn::Size, false), key(SortColumn::Type, true)]
-        );
+        assert_eq!(spec.with_second(SortColumn::Modified), spec);
+        assert_eq!(spec.with_second(SortColumn::Type), spec);
+        let single = SortSpec::by(SortColumn::Type, true, false);
+        assert_eq!(single.with_second(SortColumn::Type), single);
+        assert_eq!(single.with_second(SortColumn::Size), type_then_size());
 
         let three = type_then_size().shift_toggled(SortColumn::Name);
-        let moved = three.second_toggled(SortColumn::Name);
         assert_eq!(
-            moved.then,
+            three.with_second(SortColumn::Name).then,
             [
                 Some(key(SortColumn::Name, true)),
                 Some(key(SortColumn::Size, false))
             ]
         );
-        assert_eq!(
-            three.second_removed().then,
-            [Some(key(SortColumn::Name, true)), None]
-        );
-        assert_eq!(three.without_second().key_count(), 1);
+        assert_eq!(three.without_second(), single);
     }
 
-    /// Plain click: one key (flipping the primary); Shift+click adds, flips and caps at three.
+    /// Plain click: one key (flipping the primary); Shift+click adds, flips, removes and caps at
+    /// three.
     #[test]
     fn shift_click_builds_up_to_three_keys() {
         let spec = SortSpec::default().toggled(SortColumn::Type);
@@ -1339,15 +1320,37 @@ mod tests {
             Some((1, false)),
             "size starts largest first"
         );
-        // Shift+click on a key that's already there flips it, wherever it is.
+        // Shift+click on a later key flips it; the primary only ever flips.
         let spec = spec.shift_toggled(SortColumn::Size);
         assert_eq!(spec.key_of(SortColumn::Size), Some((1, true)));
         let flipped = spec.shift_toggled(SortColumn::Type);
         assert_eq!(flipped.key_of(SortColumn::Type), Some((0, false)));
         assert_eq!(flipped.key_count(), 2, "flipping keeps the other keys");
+        assert_eq!(flipped.shift_toggled(SortColumn::Type), spec, "and back");
         let spec = spec.shift_toggled(SortColumn::Modified);
         assert_eq!(spec.key_count(), 3);
         assert_eq!(spec.key_of(SortColumn::Modified), Some((2, false)));
+        // The click after the flip removes a later key, and the ones after it move up.
+        let without_size = spec.shift_toggled(SortColumn::Size);
+        assert_eq!(
+            without_size.then,
+            [
+                Some(SortKey {
+                    column: SortColumn::Modified,
+                    ascending: false
+                }),
+                None
+            ]
+        );
+        let last_flipped = spec.shift_toggled(SortColumn::Modified);
+        assert_eq!(last_flipped.key_of(SortColumn::Modified), Some((2, true)));
+        let without_last = last_flipped.shift_toggled(SortColumn::Modified);
+        assert_eq!(without_last.key_count(), 2);
+        assert_eq!(without_last.key_of(SortColumn::Size), Some((1, true)));
+        let alone = without_size
+            .shift_toggled(SortColumn::Modified)
+            .shift_toggled(SortColumn::Modified);
+        assert_eq!(alone, SortSpec::by(SortColumn::Type, true, false));
         // A fourth column replaces the last key.
         let spec = spec.shift_toggled(SortColumn::Name);
         assert_eq!(spec.key_count(), 3);

@@ -64,9 +64,10 @@ fn key(view: &Entity<Explorer>, cx: &mut VisualTestContext, col: Col) -> Option<
         .and_then(|(_, k)| k)
 }
 
-/// Plain click sorts by one column; Shift+click adds the next key (and flips it when clicked
-/// again); a plain click on the second key's column swaps the two keys. The keys are remembered
-/// for the folder.
+/// Plain click sorts by one column; Shift+click adds the next key (flips it when clicked again,
+/// and removes it the time after); a plain click on the second key's column swaps the two keys,
+/// and one on a column not in the sort replaces the primary and keeps the keys after it. The keys
+/// are remembered for the folder.
 #[gpui::test]
 fn shift_click_adds_sort_keys(cx: &mut TestAppContext) {
     let fs = FakeFs::new();
@@ -116,6 +117,35 @@ fn shift_click_adds_sort_keys(cx: &mut TestAppContext) {
     assert_eq!(key(&view, cx, Col::Size), Some((0, true)));
     assert_eq!(key(&view, cx, Col::Type), Some((1, true)));
     assert_eq!(view.update(cx, |v, _| v.sort.key_count()), 2);
+
+    // A plain click on a column not in the sort replaces the primary; the second and third stay
+    click_header(&view, cx, Col::Modified, Modifiers::shift());
+    assert_eq!(key(&view, cx, Col::Modified), Some((2, false)));
+    click_header(&view, cx, Col::Name, Modifiers::none());
+    wait_until(cx, &view, "by name", |v| {
+        names(v) == ["a.txt", "b.txt", "c.jpg", "d.jpg"]
+    });
+    assert_eq!(key(&view, cx, Col::Name), Some((0, true)));
+    assert_eq!(key(&view, cx, Col::Size), None);
+    assert_eq!(key(&view, cx, Col::Type), Some((1, true)));
+    assert_eq!(key(&view, cx, Col::Modified), Some((2, false)));
+
+    // Shift+click on a later key flips it, and the next one removes it: the third moves up
+    click_header(&view, cx, Col::Type, Modifiers::shift());
+    assert_eq!(key(&view, cx, Col::Type), Some((1, false)));
+    click_header(&view, cx, Col::Type, Modifiers::shift());
+    assert_eq!(key(&view, cx, Col::Type), None);
+    assert_eq!(key(&view, cx, Col::Modified), Some((1, false)));
+    let remembered = cx.update(|_, cx| {
+        FolderViewStore::global(cx)
+            .read(cx)
+            .peek(Path::new(r"C:\m"))
+    });
+    assert_eq!(
+        remembered.map(|v| v.then.map(|k| k.map(|k| k.column))),
+        Some([Some(SortColumn::Modified), None]),
+        "the removal is remembered for the folder"
+    );
 }
 
 /// Dragging a header onto another moves it there, saved in settings.

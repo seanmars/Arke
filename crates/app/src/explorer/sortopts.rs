@@ -171,7 +171,7 @@ impl Explorer {
     }
 
     /// A column picked in the flyout or the background menu: a plain click on its header (it
-    /// starts in its own direction and keeps the second key). The column already sorted by keeps
+    /// starts in its own direction and keeps the keys after it). The column already sorted by keeps
     /// its direction, which Ascending and Descending set.
     pub(super) fn pick_sort_column(&mut self, column: SortColumn, cx: &mut Context<Self>) {
         if self.sort.column == column {

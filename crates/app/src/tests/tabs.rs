@@ -2954,8 +2954,8 @@ fn a_history_jump_that_fails_leaves_the_timeline_alone(cx: &mut TestAppContext) 
 }
 
 /// Back and forward across two tabs with a history jump in between: the jump takes the steps it
-/// passed over, and the round trip comes back the way it went. With back and forward across
-/// tabs, the menu's first row is where the button goes.
+/// passed over, and the round trip comes back the way it went. The menu lists only the pane's
+/// own folders, as its button moves only that pane.
 #[gpui::test]
 fn history_jumps_and_the_timeline_round_trip_across_tabs(cx: &mut TestAppContext) {
     let fs = folders(&[r"C:\a", r"C:\b", r"C:\c", r"C:\d", r"C:\e", r"C:\f"]);
@@ -2969,12 +2969,12 @@ fn history_jumps_and_the_timeline_round_trip_across_tabs(cx: &mut TestAppContext
     cx.run_until_parked();
     assert_eq!(active(&ws, cx), 1);
 
-    // Back would first return to tab A (on f): that row comes first, then B's own folders.
+    // Alt+Left would first return to tab A (on f); the menu still lists B's own folders only.
     assert_eq!(
         open_history_menu(&ws, &b, cx, true),
-        Some(vec!["f".into(), "d".into(), "c".into()])
+        Some(vec!["d".into(), "c".into()])
     );
-    pick_menu_row(cx, 2);
+    pick_menu_row(cx, 1);
     wait_until(cx, &b, "B jumps to c", loaded(r"C:\c"));
 
     let here = |cx: &mut VisualTestContext| {
@@ -3010,18 +3010,17 @@ fn history_jumps_and_the_timeline_round_trip_across_tabs(cx: &mut TestAppContext
         ]
     );
 
-    // Back over the folders the jump passed: then the first row is what the button does.
+    // Back over the folders the jump passed: B has nothing of its own behind c, so its menu has
+    // nothing to list, though Alt+Left still goes on to tab A.
     for _ in 0..2 {
         cx.simulate_keystrokes("alt-left");
         cx.run_until_parked();
         here(cx);
     }
     assert_eq!(here(cx), (1, p(r"C:\c")));
-    assert_eq!(
-        open_history_menu(&ws, &b, cx, true).map(|m| m[0].clone()),
-        Some("f".into())
-    );
-    pick_menu_row(cx, 0);
+    assert_eq!(open_history_menu(&ws, &b, cx, true), None);
+    cx.simulate_keystrokes("alt-left");
+    cx.run_until_parked();
     assert_eq!(here(cx), (0, p(r"C:\f")));
 }
 

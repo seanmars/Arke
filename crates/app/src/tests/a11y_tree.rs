@@ -723,6 +723,14 @@ fn settings_controls(tree: &Value) -> std::collections::BTreeSet<String> {
     let page = nodes(tree)
         .find(|n| role(n) == "Group" && label(n) == "Settings")
         .expect("the settings page");
+    // The top bar's back, forward, up and refresh are window chrome like the window buttons:
+    // they have their keys (Alt+Left, Esc...) instead of a Tab stop.
+    let nav = [
+        rust_i18n::t!("nav.back"),
+        rust_i18n::t!("nav.forward"),
+        rust_i18n::t!("nav.up"),
+        rust_i18n::t!("nav.refresh"),
+    ];
     let mut out = std::collections::BTreeSet::new();
     let mut stack: Vec<&Value> = vec![page];
     while let Some(node) = stack.pop() {
@@ -734,6 +742,7 @@ fn settings_controls(tree: &Value) -> std::collections::BTreeSet<String> {
                 label(node),
                 "Minimize" | "Maximize" | "Restore" | "Close window"
             )
+            && nav.iter().all(|n| n != label(node))
             && !(role(node) == "RadioButton"
                 && node["aria"]["toggled"] != Value::String("True".into()))
         {

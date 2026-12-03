@@ -1,7 +1,8 @@
 //! How the pane row gives way (#388, #474, #528), kept free of gpui state so it can be tested
 //! over generated widths.
 //!
-//! The row holds Up, the path bar, the folder's buttons or the selection's, and the view tools.
+//! The row holds back, forward, up and refresh, the path bar, the folder's buttons or the
+//! selection's, and the view tools.
 //! The item count and the selection's summary aren't in it: they are in the status row along the
 //! paper's bottom (`explorer/status_chip.rs`). The path bar keeps a share of the row that only
 //! the pane's width sets ([`path_bar_width`]), never the folder shown: what folds depends on the

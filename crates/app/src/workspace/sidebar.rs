@@ -78,13 +78,6 @@ pub(super) enum SidebarAction {
         steps: usize,
         loc: arke_core::Location,
     },
-    /// The top row of a back or forward menu when the button goes to another tab first: one
-    /// step across tabs, to pane `to` (showing `loc`).
-    TimelineStep {
-        back: bool,
-        to: gpui::EntityId,
-        loc: arke_core::Location,
-    },
     CloseTab(usize),
     DuplicateTab(usize),
     CloseOtherTabs(usize),
@@ -200,8 +193,6 @@ pub(super) struct SidebarProps {
     pub(super) whats_new_open: bool,
     /// The window's active pane, whose places the sidebar lists and whose icons it draws.
     pub(super) view: Option<Entity<Explorer>>,
-    /// Back's and Forward's tooltips, naming the folders they go to (`Workspace::nav_tip`).
-    pub(super) nav_tips: (String, String),
     /// The saved workspace this window shows, named after the Tabs heading (#269).
     pub(super) workspace_name: Option<String>,
     /// The window's tabs.
@@ -642,18 +633,7 @@ pub(super) enum SidebarEvent {
 
 impl gpui::EventEmitter<SidebarEvent> for Sidebar {}
 
-/// Name of a history entry: its folder's name, or the page's title.
-pub(super) fn location_name(loc: &arke_core::Location) -> String {
-    match loc {
-        arke_core::Location::Folder(path) => display_name(path),
-        arke_core::Location::Page(arke_core::NavPage::Home) => {
-            rust_i18n::t!("home.title").into_owned()
-        }
-        arke_core::Location::Page(arke_core::NavPage::RecycleBin) => {
-            rust_i18n::t!("recycle.title").into_owned()
-        }
-    }
-}
+pub(super) use crate::place_names::location_name;
 
 /// Icon for known folders and drives, shared by the sidebar and Ctrl+T.
 pub(crate) const fn place_icon(kind: PlaceKind) -> Icon {
@@ -810,7 +790,6 @@ impl Workspace {
             settings_open: self.settings_open(),
             whats_new_open: self.whats_new_open(),
             view: Some(self.active_view().clone()),
-            nav_tips: (self.nav_tip(true, cx), self.nav_tip(false, cx)),
             workspace_name: self.shown_workspace_name(cx),
             tabs,
         }
@@ -855,7 +834,7 @@ impl Sidebar {
             .w_full()
             .flex()
             .flex_col()
-            .children(self.render_brand_row(cx))
+            .child(self.render_brand_row())
             .children(self.render_home_button(cx))
             .child(self.render_places_and_tabs(cx))
             .child(self.render_sidebar_footer(cx));

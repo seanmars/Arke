@@ -283,6 +283,8 @@ const STAYS_LOCAL: &[&str] = &[
     "explorer/compare.rs render_dual_toggles",
     "explorer/view/context_bar.rs render_folder_buttons",
     "explorer/view/context_bar.rs add_selection_buttons",
+    // Back, forward, up and refresh before the path bar: IconButtons (`ghost_button`).
+    "explorer/top_bar.rs render_nav_buttons",
     // Shorthands for `view::buttons::ghost_button_inked`, which draws an IconButton.
     "explorer/view/buttons.rs ghost_button",
     "explorer/view/buttons.rs ghost_button_turned",

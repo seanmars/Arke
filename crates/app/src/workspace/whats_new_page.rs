@@ -718,7 +718,9 @@ impl Workspace {
             .flex()
             .items_center()
             .gap(theme::s_2())
+            .pl(theme::s_8())
             .pr(theme::s_8())
+            .child(self.page_nav(cx.entity().downgrade(), cx))
             .child(
                 div()
                     .flex()

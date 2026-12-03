@@ -531,7 +531,8 @@ impl Workspace {
         // keyboard back to the page when done.
         let focus = self.home_focus(cx)?;
         let view = self.active_view().clone();
-        let path_row = view.update(cx, |e, cx| e.render_home_path_row(focus, window, cx));
+        let nav = self.page_nav(cx.entity().downgrade(), cx);
+        let path_row = view.update(cx, |e, cx| e.render_home_path_row(focus, nav, window, cx));
         let top_bar = div()
             .h(theme::h_bar())
             .flex_none()

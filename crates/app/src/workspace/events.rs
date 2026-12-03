@@ -248,6 +248,9 @@ impl Workspace {
             ExplorerEvent::SelectDifferences => self.select_differences(tab_ix, cx),
             ExplorerEvent::RemoteChanged(path) => self.reload_remote(path, cx),
             ExplorerEvent::WindowMenu(position) => self.open_window_menu(*position, window, cx),
+            ExplorerEvent::HistoryMenu { back, position } => {
+                self.open_history_menu(source, *back, *position, cx);
+            }
             ExplorerEvent::ImportSettings(path) => {
                 self.import_settings_from_menu(path.clone(), window, cx);
             }

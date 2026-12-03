@@ -50,9 +50,7 @@ const fn menu_glyph(action: &SidebarAction) -> Option<Icon> {
         A::CopyPath(_) => Icon::CopyPath,
         A::Properties(..) => Icon::Info,
         A::OpenFile(_) => Icon::Open,
-        A::RevealFile(_) | A::ShelfReveal(_) | A::HistoryJump { .. } | A::TimelineStep { .. } => {
-            Icon::Folder
-        }
+        A::RevealFile(_) | A::ShelfReveal(_) | A::HistoryJump { .. } => Icon::Folder,
         A::EjectDrive(_) => Icon::ArrowUp,
         A::FormatDrive(_) => Icon::Drive,
         A::DiskCleanup(_) => Icon::Trash,
@@ -127,7 +125,7 @@ const fn menu_group(action: &SidebarAction) -> u8 {
         A::OpenSettings => 8,
         A::ShelfToHere { .. } => 9,
         A::ShelfClear | A::ShelfRemove(_) => 10,
-        A::HistoryJump { .. } | A::TimelineStep { .. } => 11,
+        A::HistoryJump { .. } => 11,
         A::SetSidebarPeek(_) => 12,
         A::ShowSection(..) => 13,
         A::ToggleFollow(_) => 14,
@@ -176,7 +174,7 @@ pub(in crate::workspace) struct SidebarMenu {
 /// The second, dimmer text of a menu row: the folder a history entry is in.
 fn menu_detail(action: &SidebarAction) -> Option<SharedString> {
     match action {
-        SidebarAction::HistoryJump { loc, .. } | SidebarAction::TimelineStep { loc, .. } => loc
+        SidebarAction::HistoryJump { loc, .. } => loc
             .as_folder()
             .and_then(arke_core::path::parent)
             .map(|p| p.display().to_string().into()),
@@ -618,10 +616,7 @@ impl Workspace {
                 );
             }
             let action = action.clone();
-            let folder = matches!(
-                action,
-                SidebarAction::HistoryJump { .. } | SidebarAction::TimelineStep { .. }
-            );
+            let folder = matches!(action, SidebarAction::HistoryJump { .. });
             // Where a history folder is, so two folders of the same name tell apart.
             let detail = menu_detail(&action);
             let shortcut = self.menu_shortcut(&action, cx);

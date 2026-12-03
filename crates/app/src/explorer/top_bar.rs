@@ -1,8 +1,7 @@
 //! The title row above the panes, and the first row of each pane.
 //!
-//! Title row: with tabs on top, back, forward and refresh on the left (with tabs on the side they
-//! sit in the sidebar's header, which lines up with this row); the search box in the middle; the
-//! progress ring and the window buttons on the right. It belongs to the window, not to a pane:
+//! Title row: the search box in the middle; the progress ring and the window buttons on the
+//! right. It belongs to the window, not to a pane:
 //! the active pane draws it with its own search box, so each pane keeps its own query, switching
 //! panes swaps the query shown, and splitting the tab doesn't move anything.
 //! - The search box rests at about [`SEARCH_SHARE`] of the row, centered on it. Long text grows it
@@ -12,8 +11,9 @@
 //! - Every empty part of the row (between controls, above and below them) drags the window; a
 //!   double click there maximizes it.
 //!
-//! Pane row (the first row of each pane's paper): Up, the path bar, the folder's or the
-//! selection's buttons, and the view buttons. What the pane is filtered or searched for shows in
+//! Pane row (the first row of each pane's paper): back, forward, up and refresh (together, as in
+//! File Explorer), the path bar, the folder's or the selection's buttons, and the view buttons.
+//! What the pane is filtered or searched for shows in
 //! the search box (its tokens and scope, `explorer/search_tokens.rs`), not here. The item count and
 //! the selection's summary are in the status row along the paper's bottom
 //! (`explorer/status_chip.rs`, #528). The path bar keeps a share of the row set by the pane's
@@ -384,8 +384,8 @@ impl Explorer {
 
     // ───────────────────────── Pane row ─────────────────────────
 
-    /// The pane's first row: Up, the path bar, the folder's or the selection's buttons, and the
-    /// view buttons. What the pane is searched for is the search box's (`search_tokens.rs`).
+    /// The pane's first row: back, forward, up and refresh, the path bar, the folder's or the
+    /// selection's buttons, and the view buttons. What the pane is searched for is the search box's (`search_tokens.rs`).
     pub(super) fn render_pane_row(
         &mut self,
         window: &Window,
@@ -412,15 +412,9 @@ impl Explorer {
         let held = self.toolbar.focus.is_focused(window);
         self.toolbar
             .begin(held, held && window.last_input_was_keyboard());
-        // Up, the folder's or the selection's actions, the view buttons.
-        let up = super::ghost_button(
-            "up",
-            Icon::ArrowUp,
-            can_up,
-            t!("nav.up"),
-            cx.listener(|this, _: &ClickEvent, w, cx| this.go_up(&GoUp, w, cx)),
-        )
-        .into_any_element();
+        // Back, forward, up and refresh, the folder's or the selection's actions, the view
+        // buttons.
+        let nav = self.render_nav_buttons(can_up, cx);
         let info = match fold.selection {
             Some(layout) if selecting => self.render_selection_actions(layout, cx),
             _ => self.render_folder_actions(self.compact_bar(), cx),
@@ -452,7 +446,7 @@ impl Explorer {
             .h(theme::h_ctx())
             .pl(theme::s_8())
             .pr(theme::s_12())
-            .child(up)
+            .child(nav)
             .child(
                 div()
                     .flex()
@@ -471,22 +465,117 @@ impl Explorer {
             .into_any_element()
     }
 
-    /// The Home page's first row (#479), drawn by the workspace over this pane: the pane row's Up
-    /// (off, as Home has no parent) and its path bar, reading "Home", at the same place and
-    /// height. Typing a path there and pressing Enter opens it in this tab, as a folder picked
-    /// on Home does; leaving the bar gives the keyboard back to the page (its focus is `home`).
-    /// With the bar's menus and suggestions, which the pane draws with its list otherwise.
+    /// Back, forward, up and refresh, left of the path bar as in File Explorer. They act on this
+    /// pane's own history. A right click on back or forward lists that history (the workspace
+    /// owns the menu); holding a drag over back goes back after a countdown.
+    fn render_nav_buttons(&self, can_up: bool, cx: &mut Context<Self>) -> AnyElement {
+        use super::{GoBack, GoForward, Refresh};
+        let (can_back, can_forward, can_refresh) = self.nav_state();
+        let back = super::ghost_button(
+            "back",
+            Icon::ArrowLeft,
+            can_back,
+            self.nav_tip(true),
+            cx.listener(|this, _: &ClickEvent, w, cx| this.go_back(&GoBack, w, cx)),
+        );
+        let slot = format!("pane-{}", cx.entity_id());
+        let back = div()
+            .on_mouse_down(
+                MouseButton::Right,
+                cx.listener(|_, e: &MouseDownEvent, _, cx| {
+                    cx.stop_propagation();
+                    cx.emit(ExplorerEvent::HistoryMenu {
+                        back: true,
+                        position: e.position,
+                    });
+                }),
+            )
+            .child(crate::spring::back_target(
+                &slot,
+                crate::spring::Target::Explorer(cx.entity().downgrade()),
+                can_back,
+                back,
+                cx,
+            ));
+        let forward = div()
+            .on_mouse_down(
+                MouseButton::Right,
+                cx.listener(|_, e: &MouseDownEvent, _, cx| {
+                    cx.stop_propagation();
+                    cx.emit(ExplorerEvent::HistoryMenu {
+                        back: false,
+                        position: e.position,
+                    });
+                }),
+            )
+            .child(super::ghost_button(
+                "forward",
+                Icon::ArrowRight,
+                can_forward,
+                self.nav_tip(false),
+                cx.listener(|this, _: &ClickEvent, w, cx| this.go_forward(&GoForward, w, cx)),
+            ));
+        let up = super::ghost_button(
+            "up",
+            Icon::ArrowUp,
+            can_up,
+            t!("nav.up"),
+            cx.listener(|this, _: &ClickEvent, w, cx| this.go_up(&GoUp, w, cx)),
+        );
+        // With animations off, a refresh that just landed tints the button instead (#612).
+        let refresh = super::ghost_button_signal(
+            "refresh",
+            Icon::Refresh,
+            self.refresh_tinted(),
+            can_refresh,
+            t!("nav.refresh"),
+            cx.listener(|this, _: &ClickEvent, w, cx| this.refresh(&Refresh, w, cx)),
+        );
+        div()
+            .flex()
+            .flex_none()
+            .items_center()
+            .gap(theme::s_2())
+            .child(back)
+            .child(forward)
+            .child(up)
+            .child(refresh)
+            .into_any_element()
+    }
+
+    /// The tooltip of the back (or forward) button: names where it goes ("Back to src
+    /// (Alt+←)"). A button that is off keeps the plain one.
+    pub(crate) fn nav_tip(&self, back: bool) -> String {
+        let to = self
+            .can_go(back)
+            .then(|| self.history_next(back))
+            .flatten()
+            .map(|loc| crate::place_names::location_name(&loc));
+        match (to, back) {
+            (Some(folder), true) => t!("nav.back_to", folder = folder),
+            (Some(folder), false) => t!("nav.forward_to", folder = folder),
+            (None, true) => t!("nav.back"),
+            (None, false) => t!("nav.forward"),
+        }
+        .into_owned()
+    }
+
+    /// The Home page's first row (#479), drawn by the workspace over this pane: the page's
+    /// back, forward, up and refresh (`nav`, see `Workspace::page_nav`) and the path bar,
+    /// reading "Home", at the same place and height as a folder's. Typing a path there and
+    /// pressing Enter opens it in this tab, as a folder picked on Home does; leaving the bar
+    /// gives the keyboard back to the page (its focus is `home`). With the bar's menus and
+    /// suggestions, which the pane draws with its list otherwise.
     pub(crate) fn render_home_path_row(
         &mut self,
         home: FocusHandle,
+        nav: AnyElement,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> AnyElement {
         self.path_bar.home = Some(home);
         let path = self.render_path_slot(false, window, cx);
         let overlays = self.render_path_overlays(window, cx);
-        let up = super::ghost_button("up", Icon::ArrowUp, false, t!("nav.up"), |_, _, _| {})
-            .into_any_element();
         div()
             .id("home-path-row")
             .debug_selector(|| "home-path-row".to_owned())
@@ -498,7 +587,7 @@ impl Explorer {
             .h(theme::h_ctx())
             .pl(theme::s_8())
             .pr(theme::s_12())
-            .child(up)
+            .child(nav)
             .child(div().flex().flex_1().min_w(path_min()).h_full().child(path))
             .children(overlays)
             .into_any_element()

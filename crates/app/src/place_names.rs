@@ -212,6 +212,17 @@ pub(crate) fn display_name(path: &Path) -> String {
     )
 }
 
+/// Name of a history entry: its folder's name, or the page's title.
+pub(crate) fn location_name(loc: &arke_core::Location) -> String {
+    match loc {
+        arke_core::Location::Folder(path) => display_name(path),
+        arke_core::Location::Page(arke_core::NavPage::Home) => t!("home.title").into_owned(),
+        arke_core::Location::Page(arke_core::NavPage::RecycleBin) => {
+            t!("recycle.title").into_owned()
+        }
+    }
+}
+
 /// Stores `name` for `path` in `names`, cleaned up (no control characters, trimmed, at most
 /// [`NAME_MAX`] characters); empty or `default` removes the entry instead.
 fn set_name(names: &mut Names, path: &Path, name: &str, default: &str) {

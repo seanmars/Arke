@@ -1,7 +1,7 @@
 //! Rendering for `Explorer`.
 //!
-//! - **Top bar** is drawn on the frame (transparent): back/forward/up, path, filter box, drag area,
-//!   window buttons.
+//! - **Top bar** is drawn on the frame (transparent): the filter box, drag area, window buttons.
+//!   Back, forward, up, refresh and the path are in the pane row (`top_bar.rs`).
 //! - **Paper** (`surface` + `elev_2`): context bar, column headers, list; toasts sit in the paper's
 //!   bottom-right.
 //!

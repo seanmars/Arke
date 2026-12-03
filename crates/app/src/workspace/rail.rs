@@ -59,7 +59,7 @@ impl Peek {
 use crate::a11y::A11yExt as _;
 use crate::assets::Icon;
 use crate::explorer::drop_policy::{Role, Target as DropTarget};
-use crate::explorer::{DropPlace, Explorer, TakesDrops as _, kind_icon};
+use crate::explorer::{DropPlace, TakesDrops as _, kind_icon};
 use crate::settings::{SettingsStore, SidebarSection};
 use crate::shell::PlaceKind;
 use crate::theme;
@@ -300,123 +300,32 @@ impl Workspace {
 /// The column of icons, the full sidebar opened over it, and the title row of the full sidebar:
 /// drawn by the sidebar, what they do to the window going through [`Sidebar::on_window`].
 impl Sidebar {
-    /// Vertical tabs: the sidebar top row has the Arke mark, then back, forward and refresh for the
-    /// active pane (like Arc); the rest is window drag area. The mark sits on the sidebar's icon
-    /// column; no name, since the taskbar and Alt+Tab already show it.
-    pub(super) fn render_brand_row(&self, cx: &App) -> Option<gpui::Div> {
-        use crate::explorer::{GoBack, GoForward, Refresh, ghost_button, ghost_button_signal};
-        let view = self.props.view.clone()?;
-        let (can_back, can_forward, can_refresh) = view.read(cx).nav_state();
-        // With animations off, a refresh that just landed tints the button instead (#612).
-        let refreshed = view.read(cx).refresh_tinted();
-        let nav = move |run: fn(&mut Explorer, &mut Window, &mut Context<Explorer>)| {
-            let view = view.clone();
-            move |_: &ClickEvent, window: &mut Window, cx: &mut App| {
-                view.update(cx, |e, cx| run(e, window, cx));
-            }
-        };
-        let props = &self.props;
-        let (back_tip, forward_tip) = props.nav_tips.clone();
-        Some(
-            div()
-                .w(theme::sidebar_full_width())
-                .h(theme::h_bar())
-                .flex_none()
-                .flex()
-                .items_center()
-                .gap(theme::s_2())
-                // Same left edge as the sidebar items below.
-                .pl(theme::s_12())
-                .child(crate::brand::sidebar_mark())
-                .child(
-                    if props.settings_open
-                        || props.whats_new_open
-                        || ((props.recycle_open || props.home_open) && !can_back)
-                    {
-                        // With Settings open, or a page with nothing before it, back closes the
-                        // page and shows the folder under it. Home and the Recycle Bin with a
-                        // history before them step through it like any other location.
-                        ghost_button(
-                            "back",
-                            Icon::ArrowLeft,
-                            true,
-                            t!("nav.back"),
-                            self.on_window(|this, _: &ClickEvent, window, cx| {
-                                this.close_settings(
-                                    &super::settings_panel::CloseSettings,
-                                    window,
-                                    cx,
-                                );
-                                this.close_recycle(window, cx);
-                                this.close_home(window, cx);
-                                this.close_whats_new(window, cx);
-                            }),
-                        )
-                        .into_any_element()
-                    } else {
-                        // Hovering here during a drag goes back after a countdown, an escape hatch
-                        // for a wrong spring-open.
-                        div()
-                            .on_mouse_down(MouseButton::Right, self.history_menu(true))
-                            .child(crate::spring::back_target(
-                                "sidebar",
-                                crate::spring::Target::Workspace(self.workspace.clone()),
-                                can_back,
-                                ghost_button(
-                                    "back",
-                                    Icon::ArrowLeft,
-                                    can_back,
-                                    back_tip,
-                                    nav(|e, w, cx| e.go_back(&GoBack, w, cx)),
-                                ),
-                                cx,
-                            ))
-                            .into_any_element()
-                    },
-                )
-                .child(
-                    div()
-                        .on_mouse_down(MouseButton::Right, self.history_menu(false))
-                        .child(ghost_button(
-                            "forward",
-                            Icon::ArrowRight,
-                            can_forward,
-                            forward_tip,
-                            nav(|e, w, cx| e.go_forward(&GoForward, w, cx)),
-                        )),
-                )
-                .child(ghost_button_signal(
-                    "refresh",
-                    Icon::Refresh,
-                    refreshed,
-                    can_refresh,
-                    t!("nav.refresh"),
-                    nav(|e, w, cx| e.refresh(&Refresh, w, cx)),
-                ))
-                .child(
-                    super::drag_area_of("brand", self.workspace.clone())
-                        .h_full()
-                        .flex_1()
-                        .min_w_0(),
-                )
-                .child(
-                    div()
-                        .pr(theme::s_8())
-                        .child(Workspace::sidebar_toggle(self.workspace.clone())),
-                ),
-        )
-    }
-
-    /// Right click on a back or forward button outside the panes: lists the active pane's
-    /// folders.
-    fn history_menu(
-        &self,
-        back: bool,
-    ) -> impl Fn(&MouseDownEvent, &mut Window, &mut App) + 'static {
-        self.on_window(move |this, e: &MouseDownEvent, _, cx| {
-            let view = this.active_view().clone();
-            this.open_history_menu(&view, back, e.position, cx);
-        })
+    /// The sidebar's top row, in line with the title row: the Arke mark and the sidebar toggle;
+    /// the rest is window drag area. Back, forward, up and refresh are in each pane's row, as in
+    /// File Explorer. The mark sits on the sidebar's icon column; no name, since the taskbar and
+    /// Alt+Tab already show it.
+    pub(super) fn render_brand_row(&self) -> gpui::Div {
+        div()
+            .w(theme::sidebar_full_width())
+            .h(theme::h_bar())
+            .flex_none()
+            .flex()
+            .items_center()
+            .gap(theme::s_2())
+            // Same left edge as the sidebar items below.
+            .pl(theme::s_12())
+            .child(crate::brand::sidebar_mark())
+            .child(
+                super::drag_area_of("brand", self.workspace.clone())
+                    .h_full()
+                    .flex_1()
+                    .min_w_0(),
+            )
+            .child(
+                div()
+                    .pr(theme::s_8())
+                    .child(Workspace::sidebar_toggle(self.workspace.clone())),
+            )
     }
 
     /// The collapsed sidebar.
@@ -498,8 +407,6 @@ impl Sidebar {
                     .items_center()
                     .child(Workspace::sidebar_toggle(self.workspace.clone())),
             )
-            // Back and forward, which the full sidebar has in its title row.
-            .children(self.rail_nav(cx))
             .when(!home_hidden, |d| d.child(self.rail_home(home_open)))
             // Places and tabs each scroll on their own when the window is short, like the full
             // sidebar.
@@ -833,60 +740,6 @@ impl Sidebar {
             .collect()
     }
 
-    /// Back and forward for the active tab, dimmed when there is nowhere to go.
-    fn rail_nav(&self, cx: &App) -> Option<gpui::Div> {
-        use crate::explorer::{GoBack, GoForward};
-        let view = self.props.view.clone()?;
-        let (can_back, can_forward, _) = view.read(cx).nav_state();
-        let button = |id: &'static str, glyph: Icon, label: String, enabled: bool| {
-            div()
-                .id(id)
-                .a11y_button(label.clone())
-                .a11y_disabled(!enabled)
-                .size(px(BUTTON))
-                .flex()
-                .items_center()
-                .justify_center()
-                .rounded(theme::r_8())
-                .when(enabled, |d| {
-                    d.cursor_pointer().hover(|s| s.bg(theme::wash()))
-                })
-                .child(
-                    svg()
-                        .path(glyph.path())
-                        .size(theme::icon())
-                        .text_color(if enabled {
-                            theme::text_muted()
-                        } else {
-                            theme::text_disabled()
-                        }),
-                )
-                .tooltip(crate::workspace::tooltip(label))
-        };
-        let forward_view = view.clone();
-        let (back_tip, forward_tip) = self.props.nav_tips.clone();
-        Some(
-            div()
-                .flex()
-                .flex_col()
-                .gap(theme::s_2())
-                .child(
-                    button("rail-back", Icon::ArrowLeft, back_tip, can_back)
-                        .on_click(move |_, window, cx| {
-                            view.update(cx, |e, cx| e.go_back(&GoBack, window, cx));
-                        })
-                        .on_mouse_down(MouseButton::Right, self.history_menu(true)),
-                )
-                .child(
-                    button("rail-forward", Icon::ArrowRight, forward_tip, can_forward)
-                        .on_click(move |_, window, cx| {
-                            forward_view.update(cx, |e, cx| e.go_forward(&GoForward, window, cx));
-                        })
-                        .on_mouse_down(MouseButton::Right, self.history_menu(false)),
-                ),
-        )
-    }
-
     /// One vertical tab in the rail: its folder or page icon, its name on hover.
     fn rail_tab(&self, ix: usize) -> AnyElement {
         let tabs = &self.props.tabs;
@@ -1003,7 +856,7 @@ impl Sidebar {
             .border_r_1()
             .border_color(theme::line())
             .shadow(theme::elev_float())
-            .children(self.render_brand_row(cx))
+            .child(self.render_brand_row())
             .children(self.render_home_button(cx))
             .child(self.render_places_and_tabs(cx))
             .child(self.render_sidebar_footer(cx))

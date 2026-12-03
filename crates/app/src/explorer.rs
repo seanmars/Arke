@@ -555,6 +555,12 @@ pub(crate) enum ExplorerEvent {
         path: PathBuf,
         position: gpui::Point<Pixels>,
     },
+    /// Right-click on the pane row's back (`back`) or forward button: the workspace lists this
+    /// pane's history there, with the step across tabs first.
+    HistoryMenu {
+        back: bool,
+        position: gpui::Point<Pixels>,
+    },
 }
 
 /// Where this `Explorer` sits in its tab. Set by `Workspace` before every render.

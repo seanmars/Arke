@@ -917,15 +917,23 @@ impl SettingsPanel {
         Workspace::horizontal_tabs(cx).then(|| div().h(theme::h_bar()).flex_none())
     }
 
-    /// Settings top bar: title, the search box between drag areas, caption buttons.
-    fn render_top_bar(&self, search_box: AnyElement, window: &Window) -> impl IntoElement + use<> {
+    /// Settings top bar: back, forward, up and refresh (`nav`, see `Workspace::page_nav`), the
+    /// title, the search box between drag areas, caption buttons.
+    fn render_top_bar(
+        &self,
+        nav: Option<AnyElement>,
+        search_box: AnyElement,
+        window: &Window,
+    ) -> impl IntoElement + use<> {
         div()
             .h(theme::h_bar())
             .flex_none()
             .flex()
             .items_center()
             .gap(theme::s_2())
+            .pl(theme::s_8())
             .pr(theme::s_8())
+            .children(nav)
             .child(
                 div()
                     .flex()
@@ -1124,7 +1132,12 @@ impl Render for SettingsPanel {
         self.sync_dropdown_popup(window, cx);
         let s = SettingsStore::global(cx).read(cx).settings.clone();
         let search_box = search::search_box(&self.search, window, cx);
-        let top_bar = self.render_top_bar(search_box, window);
+        // The window draws before its pages, so it is free to read here.
+        let nav = self
+            .workspace
+            .upgrade()
+            .map(|ws| ws.read(cx).page_nav(self.workspace.clone(), cx));
+        let top_bar = self.render_top_bar(nav, search_box, window);
         let strip_room = Self::strip_room(cx);
         #[cfg(windows)]
         let uninstall_dialog = self.render_uninstall_dialog(cx);

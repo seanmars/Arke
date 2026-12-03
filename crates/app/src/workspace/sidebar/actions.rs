@@ -190,9 +190,6 @@ impl Workspace {
             } => {
                 self.jump_in_history(pane, back, steps, &loc, window, cx);
             }
-            SidebarAction::TimelineStep { back, to, .. } => {
-                self.timeline_step_to(back, to, window, cx);
-            }
             SidebarAction::CloseTab(ix) => self.close_tab(ix, window, cx),
             SidebarAction::DuplicateTab(ix) => self.duplicate_tab(ix, window, cx),
             SidebarAction::CloseOtherTabs(ix) => self.close_other_tabs(ix, window, cx),

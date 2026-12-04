@@ -991,6 +991,10 @@ pub(crate) struct Settings {
     pub(crate) queue_same_drive: bool,
     /// Read copies back and compare them with their sources.
     pub(crate) verify_copies: bool,
+    /// The operation center's button in the top bar. Off: the button shows only while a job
+    /// waits on the user (permission asked, a failure not yet seen); the bottom-right toasts still
+    /// show long operations.
+    pub(crate) show_op_center: bool,
     /// External copy program: copies and moves go to this command line instead of Arke's engine
     /// (`external.rs`). Empty: off. Before 0.10 `use_teracopy` (see
     /// `legacy_tools::migrate`).
@@ -1212,6 +1216,7 @@ impl Default for Settings {
             warn_extension_change: true,
             queue_same_drive: true,
             verify_copies: false,
+            show_op_center: true,
             external_copy: String::new(),
             double_click_up: false,
             folder_sizes: true,

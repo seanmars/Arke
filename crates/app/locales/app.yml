@@ -8987,6 +8987,22 @@ settings.verify_copies_desc:
   es: Vuelve a leer cada copia y la compara con el original. Tarda más.
   pt-BR: Lê cada cópia de volta e compara com o original. Demora mais.
   ja: 各コピーを読み戻して元のファイルと比較します。時間がかかります。
+settings.show_op_center:
+  en: "File operations in the top bar"
+  zh-TW: "在頂端列顯示檔案操作"
+  zh-CN: "在顶栏显示文件操作"
+  de: Dateivorgänge in der oberen Leiste
+  es: Operaciones de archivos en la barra superior
+  pt-BR: Operações de arquivo na barra superior
+  ja: 上部バーにファイル操作を表示
+settings.show_op_center_desc:
+  en: "A button that lists copies, moves and deletes. Off, it shows only when a job needs you (permission, a failure)."
+  zh-TW: "列出複製、移動和刪除的按鈕。關閉後，只在工作需要你處理時顯示（權限要求、失敗）"
+  zh-CN: "列出复制、移动和删除的按钮。关闭后，只在任务需要你处理时显示（权限请求、失败）"
+  de: Eine Schaltfläche, die Kopier-, Verschiebe- und Löschvorgänge auflistet. Aus, erscheint sie nur, wenn ein Vorgang Sie braucht (Berechtigung, Fehler).
+  es: Un botón que muestra copias, movimientos y eliminaciones. Desactivado, solo aparece cuando una tarea te necesita (permiso, error).
+  pt-BR: Um botão que lista cópias, movimentações e exclusões. Desligado, só aparece quando uma tarefa precisa de você (permissão, falha).
+  ja: コピー、移動、削除を一覧にするボタンです。オフにすると、対応が必要なとき (権限の要求、失敗) だけ表示されます。
 settings.external_copy:
   en: External copy program
   zh-TW: 外部複製程式

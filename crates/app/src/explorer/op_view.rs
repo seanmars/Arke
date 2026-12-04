@@ -9,7 +9,7 @@ use std::sync::atomic::Ordering;
 use std::time::Duration;
 
 use gpui::{
-    AnyElement, ClickEvent, Context, MouseButton, MouseDownEvent, SharedString, Transformation,
+    AnyElement, App, ClickEvent, Context, MouseButton, MouseDownEvent, SharedString, Transformation,
     Window, anchored, deferred, div, point, prelude::*, px, radians, svg,
 };
 use rust_i18n::t;
@@ -169,14 +169,28 @@ impl Explorer {
         true
     }
 
-    /// Top bar button plus its open list; takes no space when there are no jobs.
+    /// Whether the top bar has the button: always, unless Settings turns it off. Even then it
+    /// stays while a job waits on the user (permission asked, a failure not yet seen) and while
+    /// its list is open or fading out.
+    fn op_center_wanted(&self, cx: &App) -> bool {
+        let setting = crate::settings::SettingsStore::try_global(cx)
+            .is_none_or(|store| store.read(cx).settings.show_op_center);
+        setting
+            || OpCenter::asking_admin(cx)
+            || OpCenter::unseen(cx) == Some(true)
+            || self.ops_list.is_open()
+            || self.ops_list.closing.is_some()
+    }
+
+    /// Top bar button plus its open list; takes no space when there are no jobs or the setting
+    /// hides it (see [`Self::op_center_wanted`]).
     pub(super) fn render_op_center(
         &self,
         window: &Window,
         cx: &mut Context<Self>,
     ) -> Option<AnyElement> {
         let jobs = OpCenter::jobs(cx);
-        if jobs.is_empty() {
+        if jobs.is_empty() || !self.op_center_wanted(cx) {
             return None;
         }
         // Newest first

@@ -275,8 +275,8 @@ fn preview_card(s: &crate::settings::Settings, input: (&Entity<TextInput>, bool)
         .into_any_element()
 }
 
-/// Copy and move: what a plain drag does, the same-drive queue, verify after copy, and the external
-/// copy program.
+/// Copy and move: what a plain drag does, the same-drive queue, verify after copy, the operation
+/// center's button, and the external copy program.
 fn file_ops_rows(
     s: &crate::settings::Settings,
     copy: (&Entity<TextInput>, bool),
@@ -314,6 +314,14 @@ fn file_ops_rows(
             Some(t!("settings.verify_copies_desc")),
             switch("verify-copies", s.verify_copies, |st| {
                 st.verify_copies = !st.verify_copies;
+            }),
+        ),
+        card(
+            Icon::History,
+            t!("settings.show_op_center"),
+            Some(t!("settings.show_op_center_desc")),
+            switch("show-op-center", s.show_op_center, |st| {
+                st.show_op_center = !st.show_op_center;
             }),
         ),
         card(

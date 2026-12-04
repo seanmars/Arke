@@ -205,3 +205,83 @@ fn the_ops_list_fits_a_short_narrow_window(cx: &mut TestAppContext) {
         "the header's buttons inside the list: {actions:?} / {panel:?}"
     );
 }
+
+fn show_op_center(cx: &mut VisualTestContext, on: bool) {
+    cx.update(|_, cx| {
+        crate::settings::SettingsStore::global(cx)
+            .update(cx, |s, cx| s.update(|st| st.show_op_center = on, cx));
+    });
+    cx.run_until_parked();
+}
+
+/// A copy that failed while the list was closed. Returns its id.
+fn add_failure(cx: &mut VisualTestContext) -> u64 {
+    let id = cx.update(|_, cx| {
+        let (id, _) = OpCenter::begin(cx, "op.copy", Some(("locked.txt".to_owned(), 1)));
+        OpCenter::finish(cx, id, "op.copy", &Err("access denied"));
+        id
+    });
+    cx.run_until_parked();
+    id
+}
+
+/// Turned off in Settings, the button leaves the top bar while jobs are listed, and comes back
+/// when turned on again.
+#[gpui::test]
+fn the_setting_hides_the_op_center_button(cx: &mut TestAppContext) {
+    let (_view, cx) = pane(cx, 1200., 800.);
+    let _running = add_jobs(cx, 1);
+    cx.update(|window, _| window.refresh());
+    cx.run_until_parked();
+    assert!(drawn(cx, "op-center"), "shown by default");
+
+    show_op_center(cx, false);
+    assert!(!drawn(cx, "op-center"), "hidden when turned off");
+    show_op_center(cx, true);
+    assert!(drawn(cx, "op-center"), "back when turned on");
+}
+
+/// Turned off, the button still shows a failure not yet seen; once its list is opened and
+/// closed, the button goes away.
+#[gpui::test]
+fn a_hidden_op_center_still_shows_an_unseen_failure(cx: &mut TestAppContext) {
+    let (view, cx) = pane(cx, 1200., 800.);
+    show_op_center(cx, false);
+    add_failure(cx);
+    assert!(drawn(cx, "op-center"), "a failure not yet seen");
+
+    open_list(cx, &view);
+    assert!(drawn(cx, "op-center"), "kept while its list is open");
+    let button = bounds(cx, "op-center");
+    cx.simulate_click(button.center(), gpui::Modifiers::none());
+    cx.run_until_parked();
+    assert!(
+        !view.update(cx, |v, _| v.ops_list.is_open()),
+        "the list is closed"
+    );
+    cx.update(|window, _| window.refresh());
+    cx.run_until_parked();
+    assert!(!drawn(cx, "op-center"), "gone once the failure is seen");
+}
+
+/// Turned off, the button still shows a job waiting for permission to run as administrator.
+#[gpui::test]
+fn a_hidden_op_center_still_shows_a_permission_request(cx: &mut TestAppContext) {
+    let (view, cx) = pane(cx, 1200., 800.);
+    show_op_center(cx, false);
+    let id = add_failure(cx);
+    cx.update(|_, cx| OpCenter::mark_seen(cx));
+    cx.run_until_parked();
+    assert!(!drawn(cx, "op-center"), "a seen failure alone keeps it hidden");
+
+    let pane_id = view.entity_id();
+    cx.update(|_, cx| {
+        let op = crate::shell::FileOp::Delete {
+            paths: vec![std::path::PathBuf::from(r"C:\o\a.txt")],
+            recycle: true,
+        };
+        OpCenter::ask_admin(cx, id, op, 0, pane_id);
+    });
+    cx.run_until_parked();
+    assert!(drawn(cx, "op-center"), "a permission request");
+}

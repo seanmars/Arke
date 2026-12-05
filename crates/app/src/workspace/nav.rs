@@ -44,9 +44,9 @@ struct Swipe {
     done: bool,
 }
 
-/// A row of an open menu, held by a test.
+/// A row of an open menu, held by a test (`Workspace::menu_row_for_test`).
 #[cfg(test)]
-pub(crate) struct MenuRow(super::sidebar::SidebarAction);
+pub(crate) struct MenuRow(pub(in crate::workspace) super::sidebar::SidebarAction);
 
 /// A pause longer than this starts a new swipe.
 const SWIPE_GAP: Duration = Duration::from_millis(250);
@@ -216,18 +216,6 @@ impl Workspace {
                 e.go_forward(&GoForward, window, cx);
             }
         });
-    }
-
-    /// Opens the back (or forward) history menu for `view`, as a right click on the button does.
-    #[cfg(test)]
-    pub(crate) fn open_history_menu_for_test(
-        &mut self,
-        view: &gpui::Entity<crate::explorer::Explorer>,
-        back: bool,
-        position: gpui::Point<gpui::Pixels>,
-        cx: &mut Context<Self>,
-    ) {
-        self.open_history_menu(view, back, position, cx);
     }
 
     /// The menu of a back or forward button: the folders of `view`'s own history, nearest first,
@@ -415,12 +403,6 @@ impl Workspace {
             self.menu = None;
             cx.notify();
         }
-    }
-
-    /// Row `ix` of the open menu, to choose later (as a click that comes after other events).
-    #[cfg(test)]
-    pub(crate) fn menu_row_for_test(&self, ix: usize) -> Option<MenuRow> {
-        self.sidebar_menu_action_for_test(ix).map(MenuRow)
     }
 
     /// Chooses a row taken earlier with [`Self::menu_row_for_test`].

@@ -50,6 +50,7 @@ mod folder_views;
 mod follow_rename;
 mod idle;
 mod integration_api;
+mod keyboard_reach;
 mod lazy_submenus;
 mod list_inset;
 #[cfg(windows)]
@@ -445,6 +446,8 @@ struct FakeShell {
     native_properties: Mutex<Vec<Vec<PathBuf>>>,
     /// Drives holding a blank disc.
     blank_discs: Mutex<Vec<PathBuf>>,
+    /// Drives handed to File Explorer (`hand_drive_to_explorer`).
+    pub(crate) handed_drives: Mutex<Vec<PathBuf>>,
     /// Operations run as administrator ("Continue as administrator", #586).
     elevated: Mutex<Vec<crate::shell::SettledOp>>,
     /// Copies and moves run as settled with the user (`Shell::file_op_settled`).
@@ -1416,6 +1419,10 @@ impl Shell for FakeShell {
         Ok(())
     }
 
+    fn hand_drive_to_explorer(&self, root: &Path) {
+        self.handed_drives.lock().push(root.to_path_buf());
+    }
+
     fn is_optical(&self, root: &Path) -> bool {
         self.blank_discs.lock().iter().any(|d| d == root)
     }
@@ -1759,9 +1766,13 @@ fn setup<'a>(
     let (host, cx) = cx.add_window_view(move |window, cx| {
         use gpui::AppContext as _;
         let view = cx.new(|cx| Explorer::new(services, start, None, Instant::now(), window, cx));
+        // As in the window's own (`Workspace::new`): losing the keyboard fails the test.
+        let focus_lost =
+            cx.on_focus_lost(window, |_, window, _| crate::workspace::focus_lost(window));
         PaneHost {
             view,
             title: crate::explorer::TitleLayout::default(),
+            _focus_lost: focus_lost,
         }
     });
     let view = host.read_with(cx, |host, _| host.view.clone());
@@ -1772,6 +1783,7 @@ fn setup<'a>(
 struct PaneHost {
     view: Entity<Explorer>,
     title: crate::explorer::TitleLayout,
+    _focus_lost: gpui::Subscription,
 }
 
 impl gpui::Render for PaneHost {
@@ -2100,17 +2112,33 @@ fn middle_click_drawn(cx: &mut VisualTestContext, selector: &'static str) {
 
 /// Opens Home from the sidebar's Home row; `new_tab`: with Ctrl held, in a new tab.
 fn open_home(cx: &mut VisualTestContext, new_tab: bool) {
+    // Ctrl alone opens it behind (#591): Ctrl+Shift opens it in front.
     let modifiers = if new_tab {
-        gpui::Modifiers::control()
+        gpui::Modifiers::control_shift()
     } else {
         gpui::Modifiers::none()
     };
+    cx.run_until_parked();
+    // The sidebar collapsed to its column of icons has Home as a button there.
+    if cx.debug_bounds("open-home").is_none() {
+        assert!(
+            !new_tab,
+            "a new tab from the column of icons isn't needed yet"
+        );
+        press_as(cx, "Button", &t!("home.title"));
+        return;
+    }
     click_drawn_with(cx, "open-home", modifiers);
 }
 
-/// Opens the Recycle Bin from its row in the sidebar.
+/// Opens the Recycle Bin from its row in the sidebar (its button in the collapsed one).
 fn open_recycle(cx: &mut VisualTestContext) {
-    press_as(cx, "TreeItem", &t!("recycle.title"));
+    let title = t!("recycle.title");
+    screen::connect(cx);
+    let in_tree = screen::Screen::read(cx)
+        .with_role("TreeItem")
+        .any(|n| n.label() == title);
+    press_as(cx, if in_tree { "TreeItem" } else { "Button" }, &title);
 }
 
 /// Closes Settings from the sidebar's Settings row, which closes it while it is shown.

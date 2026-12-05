@@ -231,6 +231,7 @@ impl Sidebar {
         let open = path.to_path_buf();
         let tab_path = path.to_path_buf();
         let menu_path = path.to_path_buf();
+        let row_menu = path.to_path_buf();
         let renaming = self.favorite_rename_box(path);
         let renamed = renaming.is_some();
         // Renaming (#259): the name turns into the box, inside the tile.
@@ -347,6 +348,10 @@ impl Sidebar {
                     this.open_clicked(open.clone(), gpui::Modifiers::default(), window, cx);
                 }),
                 expand: None,
+                menu: Some(Rc::new({
+                    let path = row_menu.clone();
+                    move |this, cx| this.favorite_menu(&path, cx)
+                })),
             },
             self.workspace.clone(),
         )

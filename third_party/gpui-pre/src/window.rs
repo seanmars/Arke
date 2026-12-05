@@ -2318,6 +2318,30 @@ impl Window {
                     .unwrap_or(None)
             })
         });
+        platform_window.on_hit_test_window_control_at({
+            let mut cx = cx.to_async();
+            Box::new(move |position| {
+                handle
+                    .update(&mut cx, |_, window, _cx| {
+                        // Arke (#658): what is at the point asked about, in the frame on screen.
+                        let hit = window.rendered_frame.hit_test(position);
+                        for (area, hitbox) in &window.rendered_frame.window_control_hitboxes {
+                            if hit.ids.contains(&hitbox.id) {
+                                return Some(*area);
+                            }
+                        }
+                        None
+                    })
+                    .with_context(|| {
+                        format!(
+                            "hit-testing window controls for window {:?}",
+                            handle.window_id()
+                        )
+                    })
+                    .log_err()
+                    .unwrap_or(None)
+            })
+        });
         platform_window.on_hit_test_native_view({
             let mut cx = cx.to_async();
             Box::new(move |position| {
@@ -4097,6 +4121,16 @@ impl Window {
         self.a11y.sync_active_flag();
         if self.a11y.is_active() {
             self.a11y.begin_frame();
+            // Arke: the root node covers the window's client area, so a client asking where the
+            // window is (NVDA looks for the status bar at its bottom-left corner) gets it rather
+            // than an empty rectangle.
+            let scale = self.scale_factor();
+            self.a11y.set_root_bounds(accesskit::Rect {
+                x0: 0.,
+                y0: 0.,
+                x1: f64::from(self.viewport_size.width.0 * scale),
+                y1: f64::from(self.viewport_size.height.0 * scale),
+            });
         }
 
         let _inspector_width: Pixels = rems(30.0).to_pixels(self.rem_size());

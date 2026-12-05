@@ -9,8 +9,8 @@ use std::sync::atomic::Ordering;
 use std::time::Duration;
 
 use gpui::{
-    AnyElement, App, ClickEvent, Context, MouseButton, MouseDownEvent, SharedString, Transformation,
-    Window, anchored, deferred, div, point, prelude::*, px, radians, svg,
+    AnyElement, App, ClickEvent, Context, MouseButton, MouseDownEvent, SharedString,
+    Transformation, Window, anchored, deferred, div, point, prelude::*, px, radians, svg,
 };
 use rust_i18n::t;
 

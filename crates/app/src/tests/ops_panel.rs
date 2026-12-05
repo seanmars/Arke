@@ -272,7 +272,10 @@ fn a_hidden_op_center_still_shows_a_permission_request(cx: &mut TestAppContext) 
     let id = add_failure(cx);
     cx.update(|_, cx| OpCenter::mark_seen(cx));
     cx.run_until_parked();
-    assert!(!drawn(cx, "op-center"), "a seen failure alone keeps it hidden");
+    assert!(
+        !drawn(cx, "op-center"),
+        "a seen failure alone keeps it hidden"
+    );
 
     let pane_id = view.entity_id();
     cx.update(|_, cx| {

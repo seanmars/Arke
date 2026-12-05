@@ -23,8 +23,11 @@ permissions:
 
 jobs:
   notify:
-    # After a release run only if it published; its head branch is the tag it ran for.
-    if: github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success'
+    # After a release run only if it published; its head branch is the tag it ran for. Never in a
+    # fork: its notes carry the parent's issue numbers, which point at unrelated issues here.
+    if: >-
+      !github.event.repository.fork &&
+      (github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success')
     runs-on: ubuntu-latest
     permissions:
       contents: read
